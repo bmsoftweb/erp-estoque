@@ -489,16 +489,28 @@ export function createProdutosRouter() {
       const db = await getDb();
       const bd = session.dbConfig?.database;
       if (!(await grupoUsaPaf(grupoDa(session)))) return res.json([]); // o Arquivo I é do PAF: grupo sem ele não tem a lista
-      const temGrupo = (await colunasExistentes(db, bd)).has('grupo_tributario_id');
+      const cols = await colunasExistentes(db, bd);
+      const temGrupo = cols.has('grupo_tributario_id');
       const [linhas]: any = await db.execute(
-        `SELECT p.id, p.nome, p.ativo, g.id AS grupo_tributario_id, g.descricao AS grupo, g.cst_icms, g.cst_ibscbs, g.cclass_trib
+        `SELECT p.id, p.nome, p.ativo, p.preco_venda, p.unidade_id${cols.has('ncm') ? ', p.ncm' : ''}${cols.has('cest') ? ', p.cest' : ''}${cols.has('servico') ? ', p.servico' : ''},
+                g.id AS grupo_tributario_id, g.descricao AS grupo, g.cst_icms, g.cst_ibscbs, g.cclass_trib
            FROM ${bd}.cad_produtos p
            LEFT JOIN ${bd}.fis_grupos_tributarios g ON ${temGrupo ? 'g.id = p.grupo_tributario_id AND g.grupo_id = p.grupo_id' : '1 = 0'}
           WHERE p.grupo_id = ? ORDER BY p.nome`,
         [grupoDa(session)],
       );
       const lista = linhas
-        .map((l: any) => ({ id: l.id, nome: l.nome, ativo: l.ativo, grupo: l.grupo ?? null, falta: l.grupo_tributario_id ? pendenciasGrupo(l) : ['o grupo tributário'] }))
+        .map((l: any) => ({
+          id: l.id, nome: l.nome, ativo: l.ativo, grupo: l.grupo ?? null,
+          falta: [
+            ...(l.grupo_tributario_id ? pendenciasGrupo(l) : ['o grupo tributário']),
+            // Campos do próprio produto (Requisito VII, § 4º): cadastro anterior ao PAF pode estar sem eles
+            ...(Number(l.preco_venda) > 0 ? [] : ['o preço de venda']),
+            ...(l.unidade_id ? [] : ['a unidade']),
+            ...(!Number(l.servico) && cols.has('ncm') && !l.ncm ? ['o NCM'] : []),
+            ...(!Number(l.servico) && cols.has('cest') && !l.cest ? ['o CEST'] : []),
+          ],
+        }))
         .filter((l: any) => l.falta.length);
       return res.json(lista);
     } catch (error: any) {
@@ -1120,6 +1132,15 @@ export function createProdutosRouter() {
       if ('servico' in final && !final.servico) {
         if ('ncm' in final && !final.ncm) return res.status(400).json({ error: 'Mercadoria: informe o NCM.' });
         if (paf && 'cest' in final && !final.cest) return res.status(400).json({ error: 'Mercadoria: informe o CEST.' });
+      }
+      // Com PAF vale o cadastro como vai ficar, não só o que veio no corpo: mercadoria antiga sem NCM/CEST não regrava incompleta
+      if (paf && existentes.has('ncm') && existentes.has('cest')) {
+        const [[atual]]: any = await db.execute(`SELECT ncm, cest${existentes.has('servico') ? ', servico' : ''} FROM ${dbName}.cad_produtos WHERE id = ? AND grupo_id = ?`, [id, grupoDa(session)]);
+        const fica = { ...atual, ...final };
+        if (atual && !Number(fica.servico)) {
+          if (!fica.ncm) return res.status(400).json({ error: 'Mercadoria: informe o NCM.' });
+          if (!fica.cest) return res.status(400).json({ error: 'Mercadoria: informe o CEST.' });
+        }
       }
       if (final.grupo_tributario_id) {
         const [g]: any = await db.execute(`SELECT id, descricao, csosn, cst_icms, cst_ibscbs, cclass_trib FROM ${dbName}.fis_grupos_tributarios WHERE id = ? AND ativo = 1 AND grupo_id = ?`, [final.grupo_tributario_id, grupoDa(session)]);

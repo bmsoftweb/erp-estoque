@@ -2,6 +2,12 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.13 — 2026-11-29
+
+- Dados fiscais do produto (grupo com PAF): mercadoria não grava sem NCM e CEST.
+- Produtos incompletos para o PAF: a lista aponta também preço de venda, unidade, NCM e CEST faltando.
+- Grupo usa PAF quando qualquer filial dele tem PAF, mesmo inativa.
+
 ## 0.1.12 — 2026-11-29
 
 - PAF por filial (`sys_empresas.paf_uf`): o cadastro só segue as regras do PAF (CST do ICMS no Simples, preço, CEST, GTIN ou "Sem GTIN", lista de tributação incompleta) se alguma filial ativa do grupo usa o PAF; sem PAF, CSOSN basta, código de barras interno é aceito e IAT/IPPT têm padrão. cClassTrib continua obrigatório.

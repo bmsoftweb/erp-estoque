@@ -114,12 +114,12 @@ export async function pafUf(empresaId: number): Promise<string | null> {
 }
 
 /**
- * Algum PAF-NFC-e nas filiais ativas do grupo: o cadastro (produtos, grupos tributários) é do grupo, então segue as
+ * Algum PAF-NFC-e nas filiais do grupo (inativa também: os produtos dela continuam no Arquivo I; para liberar, marque "Não usa"): o cadastro (produtos, grupos tributários) é do grupo, então segue as
  * exigências do PAF se qualquer filial usar; senão uma filial de SC receberia produto incompleto e o Arquivo I travaria.
  */
 export async function grupoUsaPaf(grupoId: number): Promise<boolean> {
   const [l]: any = await masterPool
-    .query('SELECT 1 FROM sys_empresas WHERE grupo_id = ? AND paf_uf IS NOT NULL AND COALESCE(ativo, 1) = 1 LIMIT 1', [grupoId])
+    .query('SELECT 1 FROM sys_empresas WHERE grupo_id = ? AND paf_uf IS NOT NULL LIMIT 1', [grupoId])
     .catch((err: any) => {
       // Antes do script extras/2026-11-29_sys_empresas_paf_uf.sql do erp-pdv: o PAF de SC continua valendo, como era
       if (err?.code === 'ER_BAD_FIELD_ERROR') return [[{ 1: 1 }]];
