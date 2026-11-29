@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.12 — 2026-11-29
+
+- PAF por filial (`sys_empresas.paf_uf`): o cadastro só segue as regras do PAF (CST do ICMS no Simples, preço, CEST, GTIN ou "Sem GTIN", lista de tributação incompleta) se alguma filial ativa do grupo usa o PAF; sem PAF, CSOSN basta, código de barras interno é aceito e IAT/IPPT têm padrão. cClassTrib continua obrigatório.
+
 ## 0.1.11 — 2026-11-26
 
 - Produtos: altura, largura e comprimento (cm) no cadastro, para a cubagem do erp-wms (script `extras/2026-11-26_produtos_dimensoes.sql`); o peso (kg), que aparecia no formulário mas não era gravado, agora grava. Vazio = não informado.

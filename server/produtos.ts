@@ -6,6 +6,7 @@ import { getDb, colunasInfo } from './db.js';
 import { lerConfigGrid } from './config-grid.js';
 import { grupoDa, ehDoGrupo, empresaDa } from './empresa.js';
 import { gtinValido } from '../lib/gtin.js';
+import { grupoUsaPaf } from './acessoErp.js';
 import { rotasRelacionados } from './produtos-relacionados.js';
 import { randomUUID } from 'node:crypto';
 
@@ -93,16 +94,19 @@ type Coluna = (typeof COLUNAS_FISCAIS)[number];
 export const grupoComST = (g: { csosn?: string | null; cst_icms?: string | null }) =>
   ['201', '202', '203', '500'].includes(String(g.csosn ?? '')) || ['10', '30', '60', '70'].includes(String(g.cst_icms ?? ''));
 
-/** PAF-NFC-e (Req. VII, VII e § 4º; Arquivo I, P2): o que falta no grupo (CST do ICMS de 2 dígitos, também no Simples, e CST/cClassTrib do IBS/CBS) */
-export const pendenciasGrupo = (g: { cst_icms?: string | null; cst_ibscbs?: string | null; cclass_trib?: string | null }) => [
-  ...(/^\d{2}$/.test(String(g.cst_icms ?? '')) ? [] : ['o CST do ICMS']),
+/**
+ * O que falta no grupo para a nota: CST/cClassTrib do IBS/CBS e o ICMS. Com o PAF-NFC-e (Req. VII, VII e § 4º; Arquivo I,
+ * P2) o CST do ICMS de 2 dígitos vale também no Simples; grupo sem filial no PAF: no Simples basta o CSOSN.
+ */
+export const pendenciasGrupo = (g: { csosn?: string | null; cst_icms?: string | null; cst_ibscbs?: string | null; cclass_trib?: string | null }, paf = true) => [
+  ...(/^\d{2}$/.test(String(g.cst_icms ?? '')) || (!paf && g.csosn) ? [] : ['o CST do ICMS']),
   ...(g.cst_ibscbs ? [] : ['o CST do IBS/CBS']),
   ...(g.cclass_trib ? [] : ['a classificação tributária do IBS/CBS (cClassTrib)']),
 ];
 
 /** Mercadoria ou serviço só com grupo completo (pendenciasGrupo); devolve a mensagem de erro ou null */
-export const faltaNoGrupo = (g: { descricao?: string; cst_icms?: string | null; cst_ibscbs?: string | null; cclass_trib?: string | null }) => {
-  const falta = pendenciasGrupo(g);
+export const faltaNoGrupo = (g: { descricao?: string; csosn?: string | null; cst_icms?: string | null; cst_ibscbs?: string | null; cclass_trib?: string | null }, paf = true) => {
+  const falta = pendenciasGrupo(g, paf);
   return falta.length
     ? `Grupo tributário "${g.descricao}" incompleto: falta ${falta.join(', ')}. Complete o grupo em Dados Fiscais › Grupos tributários e grave de novo.`
     : null;
@@ -126,14 +130,16 @@ function cnpjValido(c: string) {
 }
 
 /** Normaliza e valida o campo recebido; devolve o valor para o banco ou lança a mensagem de erro */
-function validarCampoFiscal(v: Record<string, any>, campo: Coluna): string | number | null {
+/** paf: o grupo tem filial no PAF-NFC-e (grupoUsaPaf); sem PAF, código interno no lugar do GTIN e IAT/IPPT com padrão */
+function validarCampoFiscal(v: Record<string, any>, campo: Coluna, paf = true): string | number | null {
   const bruto = v[campo];
   const vazio = bruto === null || bruto === undefined || String(bruto).trim() === '';
   switch (campo) {
     case 'codigo_barras': {
       if (vazio) return null;
       const g = digitos(bruto);
-      if (!gtinValido(g)) throw new Error('Código de barras inválido: informe um GTIN de 8, 12, 13 ou 14 dígitos com o dígito verificador correto (ou deixe em branco).');
+      // Sem PAF o código interno (PLU, código próprio) fica gravado; a nota sai "SEM GTIN" (gtinPublico)
+      if (!gtinValido(g) && paf) throw new Error('Código de barras inválido: informe um GTIN de 8, 12, 13 ou 14 dígitos com o dígito verificador correto (ou deixe em branco).');
       return g;
     }
     case 'ncm': {
@@ -195,10 +201,12 @@ function validarCampoFiscal(v: Record<string, any>, campo: Coluna): string | num
       return n;
     }
     case 'iat': {
+      if (vazio && !paf) return 'A'; // arredondamento, o comum
       if (bruto !== 'A' && bruto !== 'T') throw new Error('Informe o IAT: A (arredondamento) ou T (truncamento).');
       return bruto;
     }
     case 'ippt': {
+      if (vazio && !paf) return 'T'; // terceiros (revenda)
       if (bruto !== 'P' && bruto !== 'T') throw new Error('Informe o IPPT: P (produção própria) ou T (terceiros).');
       return bruto;
     }
@@ -223,27 +231,29 @@ async function colunasExistentes(db: any, dbName?: string) {
  */
 async function fiscalDaInclusao(db: any, dbName: string | undefined, corpo: Record<string, any>, grupo: number): Promise<Record<string, any> | string> {
   const existentes = await colunasExistentes(db, dbName);
+  // Grupo sem filial no PAF-NFC-e: CEST só com ST, sem exigir GTIN/"Sem GTIN", IAT/IPPT e preço; o resto é da NF-e
+  const paf = await grupoUsaPaf(grupo);
   const f: Record<string, any> = {};
   try {
     for (const c of ['codigo_barras', 'ncm', 'cest', 'grupo_tributario_id', 'iat', 'ippt', 'servico'] as const)
-      if (existentes.has(c) && (c === 'codigo_barras' || c in corpo)) f[c] = validarCampoFiscal(corpo, c);
+      if (existentes.has(c) && (c === 'codigo_barras' || c in corpo || (!paf && (c === 'iat' || c === 'ippt')))) f[c] = validarCampoFiscal(corpo, c, paf);
   } catch (e: any) {
     return e.message;
   }
   // Serviço também entra na Tabela de Mercadorias e Serviços com preço (Requisito VII, § 4º)
-  if (!(Number(corpo.preco_venda) > 0)) return 'Informe o preço de venda.';
+  if (paf && !(Number(corpo.preco_venda) > 0)) return 'Informe o preço de venda.';
   if (existentes.has('grupo_tributario_id') && !f.grupo_tributario_id) return 'Informe o grupo tributário (CST e alíquota).';
   if (!f.servico) {
     if (existentes.has('ncm') && !f.ncm) return 'Mercadoria: informe o NCM.';
-    if (existentes.has('cest') && !f.cest) return 'Mercadoria: informe o CEST.';
+    if (paf && existentes.has('cest') && !f.cest) return 'Mercadoria: informe o CEST.';
     // Variação: o código de barras fica em cada variante
-    if (!String(corpo.tipo_produto ?? '').startsWith('variacao') && !f.codigo_barras && !corpo.sem_gtin)
+    if (paf && !String(corpo.tipo_produto ?? '').startsWith('variacao') && !f.codigo_barras && !corpo.sem_gtin)
       return 'Informe o código de barras (GTIN) ou ligue "Sem GTIN".';
   }
   if (f.grupo_tributario_id) {
     const [g]: any = await db.execute(`SELECT descricao, csosn, cst_icms, cst_ibscbs, cclass_trib FROM ${dbName}.fis_grupos_tributarios WHERE id = ? AND ativo = 1 AND grupo_id = ?`, [f.grupo_tributario_id, grupo]);
     if (!g.length) return 'Grupo tributário inexistente ou inativo.';
-    if (faltaNoGrupo(g[0])) return faltaNoGrupo(g[0])!;
+    if (faltaNoGrupo(g[0], paf)) return faltaNoGrupo(g[0], paf)!;
     if (existentes.has('cest') && grupoComST(g[0]) && !f.cest) return 'Grupo tributário com substituição tributária: informe o CEST.';
   }
   return f;
@@ -478,6 +488,7 @@ export function createProdutosRouter() {
       if (!session.isLoggedIn) return res.status(401).json({ error: 'Não autorizado' });
       const db = await getDb();
       const bd = session.dbConfig?.database;
+      if (!(await grupoUsaPaf(grupoDa(session)))) return res.json([]); // o Arquivo I é do PAF: grupo sem ele não tem a lista
       const temGrupo = (await colunasExistentes(db, bd)).has('grupo_tributario_id');
       const [linhas]: any = await db.execute(
         `SELECT p.id, p.nome, p.ativo, g.id AS grupo_tributario_id, g.descricao AS grupo, g.cst_icms, g.cst_ibscbs, g.cclass_trib
@@ -571,10 +582,11 @@ export function createProdutosRouter() {
       const body = req.body;
       const { sku_variante, nome_adicional, preco_custo, preco_venda, ativo } = body;
       // PAF-NFC-e (Req. VII, I e VI; § 4º): variante com preço e GTIN válido (ou sem código), como o produto
-      if (!(Number(preco_venda) > 0)) return res.status(400).json({ error: 'Informe o preço de venda da variante.' });
+      const paf = await grupoUsaPaf(grupoDa(session));
+      if (paf && !(Number(preco_venda) > 0)) return res.status(400).json({ error: 'Informe o preço de venda da variante.' });
       let codigo_barras: string | number | null;
       try {
-        codigo_barras = validarCampoFiscal(body, 'codigo_barras');
+        codigo_barras = validarCampoFiscal(body, 'codigo_barras', paf);
       } catch (e: any) {
         return res.status(400).json({ error: e.message });
       }
@@ -641,10 +653,11 @@ export function createProdutosRouter() {
       // Alteração com as mesmas regras da inclusão (Requisito VII, § 4º: sem cadastro incompleto)
       if (!String(nome ?? '').trim()) return res.status(400).json({ error: 'Informe o nome do produto.' });
       if (!unidade_id) return res.status(400).json({ error: 'Informe a unidade de medida.' });
-      if (!(Number(preco_venda) > 0)) return res.status(400).json({ error: 'Informe o preço de venda.' });
+      const paf = await grupoUsaPaf(grupoDa(session));
+      if (paf && !(Number(preco_venda) > 0)) return res.status(400).json({ error: 'Informe o preço de venda.' });
       let gtin: string | number | null;
       try {
-        gtin = validarCampoFiscal(req.body, 'codigo_barras');
+        gtin = validarCampoFiscal(req.body, 'codigo_barras', paf);
       } catch (e: any) {
         // Cadastro antigo com código que não é GTIN (PLU de balança, código interno): dizer como resolver
         return res.status(400).json({
@@ -1081,6 +1094,7 @@ export function createProdutosRouter() {
       const db = await getDb();
       const dbName = session.dbConfig?.database;
       const existentes = await colunasExistentes(db, dbName);
+      const paf = await grupoUsaPaf(grupoDa(session));
   
       const sets: string[] = [];
       const valores: any[] = [];
@@ -1088,7 +1102,7 @@ export function createProdutosRouter() {
       for (const campo of COLUNAS_FISCAIS) {
         if (!existentes.has(campo) || !(campo in corpo)) continue;
         try {
-          final[campo] = validarCampoFiscal(corpo, campo);
+          final[campo] = validarCampoFiscal(corpo, campo, paf);
         } catch (e: any) {
           return res.status(400).json({ error: e.message });
         }
@@ -1105,12 +1119,12 @@ export function createProdutosRouter() {
       if ('grupo_tributario_id' in final && !final.grupo_tributario_id) return res.status(400).json({ error: 'Informe o grupo tributário (CST e alíquota).' });
       if ('servico' in final && !final.servico) {
         if ('ncm' in final && !final.ncm) return res.status(400).json({ error: 'Mercadoria: informe o NCM.' });
-        if ('cest' in final && !final.cest) return res.status(400).json({ error: 'Mercadoria: informe o CEST.' });
+        if (paf && 'cest' in final && !final.cest) return res.status(400).json({ error: 'Mercadoria: informe o CEST.' });
       }
       if (final.grupo_tributario_id) {
         const [g]: any = await db.execute(`SELECT id, descricao, csosn, cst_icms, cst_ibscbs, cclass_trib FROM ${dbName}.fis_grupos_tributarios WHERE id = ? AND ativo = 1 AND grupo_id = ?`, [final.grupo_tributario_id, grupoDa(session)]);
         if (!g.length) return res.status(400).json({ error: 'Grupo tributário inexistente ou inativo.' });
-        if (faltaNoGrupo(g[0])) return res.status(400).json({ error: faltaNoGrupo(g[0]) });
+        if (faltaNoGrupo(g[0], paf)) return res.status(400).json({ error: faltaNoGrupo(g[0], paf) });
         // CEST obrigatório só com ICMS por substituição tributária (e então exigido pelo PAF-NFC-e, Requisito VII)
         if (existentes.has('cest') && grupoComST(g[0])) {
           const cest = 'cest' in final ? final.cest : ((await db.execute(`SELECT cest FROM ${dbName}.cad_produtos WHERE id = ?`, [id])) as any)[0][0]?.cest;
@@ -1266,10 +1280,11 @@ export function createProdutosRouter() {
       const body = req.body;
       const { sku_variante, nome_adicional, preco_custo, preco_venda, ativo } = body;
       // PAF-NFC-e (Req. VII, I e VI; § 4º): variante com preço e GTIN válido (ou sem código), como o produto
-      if (!(Number(preco_venda) > 0)) return res.status(400).json({ error: 'Informe o preço de venda da variante.' });
+      const paf = await grupoUsaPaf(grupoDa(session));
+      if (paf && !(Number(preco_venda) > 0)) return res.status(400).json({ error: 'Informe o preço de venda da variante.' });
       let codigo_barras: string | number | null;
       try {
-        codigo_barras = validarCampoFiscal(body, 'codigo_barras');
+        codigo_barras = validarCampoFiscal(body, 'codigo_barras', paf);
       } catch (e: any) {
         return res.status(400).json({ error: e.message });
       }

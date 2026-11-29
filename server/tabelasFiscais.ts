@@ -9,6 +9,7 @@ import { getIronSession } from 'iron-session';
 import { sessionOptions, SessionData } from './session.js';
 import { getDb } from './db.js';
 import { empresaDa, grupoDa } from './empresa.js';
+import { grupoUsaPaf } from './acessoErp.js';
 import { errosGrupo, gruposPadrao, TIPOS_EMPRESA, type TipoEmpresa } from '../lib/tributacao.js';
 
 const dma = (c: string) => `DATE_FORMAT(${c}, '%d/%m/%Y') AS ${c}`;
@@ -160,7 +161,7 @@ export function createTabelasFiscaisRouter() {
         aliquota_is: dig(b.cst_is) ? Number(b.aliquota_is) || 0 : 0,
         ativo: b.ativo === undefined || b.ativo ? 1 : 0,
       };
-      const erros = errosGrupo(g);
+      const erros = errosGrupo(g, await grupoUsaPaf(grupoDa(s)));
       // O CST do IBS/CBS sai do cClassTrib (tabela do Conformidade Fácil)
       g.cst_ibscbs = null;
       if (g.cclass_trib && !erros.length) {

@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useGrupoPaf } from '@/lib/paf';
 import { useRouter } from '@/lib/nav';
 import { ListaCrm } from '@/components/ListaCrm';
 import { DadosFiscaisProduto } from '@/components/DadosFiscaisProduto';
@@ -142,6 +143,8 @@ export default function ProdutosPage() {
   
   const [selectedProduto, setSelectedProduto] = useState<Produto | null>(null);
   // PAF-NFC-e (Arquivo I, P2): produtos com a tributação incompleta travam o arquivo; recarrega ao voltar para a lista
+  /** Alguma filial do grupo usa o PAF-NFC-e: inclusão de mercadoria com CEST e GTIN/"Sem GTIN" */
+  const grupoPaf = useGrupoPaf();
   const [incompletos, setIncompletos] = useState<{ id: number; nome: string; ativo: number; grupo: string | null; falta: string[] }[]>([]);
   const [verIncompletos, setVerIncompletos] = useState(false);
   const [expandedRows, setExpandedRows] = useState<number[]>([]);
@@ -2118,7 +2121,7 @@ export default function ProdutosPage() {
                   </select>
                 </Campo>,
                 ...(fiscalNovo.servico ? [] : [
-                  ...(formData.tipo_produto === 'simples' || formData.tipo_produto === 'composto' ? [
+                  ...(grupoPaf && (formData.tipo_produto === 'simples' || formData.tipo_produto === 'composto') ? [
                     <Campo key="sem_gtin" rotulo="Sem GTIN" dica='Ligado: a nota sai "SEM GTIN" quando o código de barras ficar em branco'>
                       <Toggle checked={fiscalNovo.sem_gtin} onChange={(v) => setF('sem_gtin', v)} />
                     </Campo>,
@@ -2127,7 +2130,7 @@ export default function ProdutosPage() {
                     <input type="text" inputMode="numeric" required maxLength={8} value={fiscalNovo.ncm} onFocus={(e) => e.target.select()} onChange={(e) => setF('ncm', e.target.value.replace(/\D/g, ''))} className={`${INPUT_CLASS} font-mono`} />
                   </Campo>,
                   <Campo key="cest" rotulo="CEST">
-                    <input type="text" inputMode="numeric" required maxLength={7} value={fiscalNovo.cest} onFocus={(e) => e.target.select()} onChange={(e) => setF('cest', e.target.value.replace(/\D/g, ''))} className={`${INPUT_CLASS} font-mono`} />
+                    <input type="text" inputMode="numeric" required={grupoPaf} maxLength={7} value={fiscalNovo.cest} onFocus={(e) => e.target.select()} onChange={(e) => setF('cest', e.target.value.replace(/\D/g, ''))} className={`${INPUT_CLASS} font-mono`} />
                   </Campo>,
                   <Campo key="iat" rotulo="IAT">
                     <select required value={fiscalNovo.iat} onChange={(e) => setF('iat', e.target.value)} className={INPUT_CLASS}>

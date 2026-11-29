@@ -17,5 +17,10 @@ assert.match(faltaNoGrupo({ ...grupoOk, cst_icms: '0' })!, /CST do ICMS/); // 2 
 assert.match(faltaNoGrupo({ ...grupoOk, cclass_trib: null, cst_ibscbs: null })!, /"Revenda".*CST do IBS\/CBS.*cClassTrib/);
 assert.deepEqual(pendenciasGrupo({ cst_icms: '60', cst_ibscbs: '000' }), ['a classificação tributária do IBS/CBS (cClassTrib)']);
 
+// Grupo sem filial no PAF-NFC-e: no Simples o CSOSN basta; sem CSOSN o CST continua exigido; IBS/CBS continua
+assert.equal(faltaNoGrupo({ ...grupoOk, cst_icms: null }, false), null);
+assert.match(faltaNoGrupo({ ...grupoOk, csosn: null, cst_icms: null }, false)!, /CST do ICMS/);
+assert.match(faltaNoGrupo({ ...grupoOk, cclass_trib: null, cst_ibscbs: null }, false)!, /cClassTrib/);
+
 console.log('produtos: ok');
 process.exit(0);

@@ -8,6 +8,7 @@ import { NumberField } from '@/components/NumberField';
 import { Toggle } from '@/components/Toggle';
 import { AvisoErro, NoCanto } from '@/components/AvisoErro';
 import { formatNumber } from '@/lib/utils';
+import { useGrupoPaf } from '@/lib/paf';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CSOSN, CST_ICMS, CST_PIS_COFINS, ORIGENS, TIPOS_EMPRESA, gruposPadrao, type Opcao, type TipoEmpresa } from '@/lib/tributacao';
 
@@ -39,6 +40,8 @@ const Selecao: React.FC<{ valor: string; onChange: (v: string) => void; opcoes: 
 );
 
 export const GruposTributarios: React.FC = () => {
+  /** Alguma filial do grupo usa o PAF-NFC-e: CST do ICMS também no Simples */
+  const grupoPaf = useGrupoPaf();
   const [grupos, setGrupos] = useState<Grupo[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [form, setForm] = useState<Grupo | null>(null);
@@ -126,8 +129,8 @@ export const GruposTributarios: React.FC = () => {
         <Campo rotulo="Alíquota de crédito do Simples (%)" dica="Só no CSOSN 101.">
           <NumberField value={form.aliquota_credito_sn} onChange={(v) => set('aliquota_credito_sn', v)} scale={2} className={INPUT_CLASS} />
         </Campo>
-        <Campo rotulo="CST do ICMS" span={3} dica="Também no Simples Nacional: a nota usa o CSOSN e o PAF-NFC-e usa este CST.">
-          <Selecao valor={form.cst_icms} onChange={(v) => set('cst_icms', v)} opcoes={CST_ICMS} vazio="Selecione…" required />
+        <Campo rotulo="CST do ICMS" span={3} dica={grupoPaf ? 'Também no Simples Nacional: a nota usa o CSOSN e o PAF-NFC-e usa este CST.' : 'No Simples Nacional basta o CSOSN.'}>
+          <Selecao valor={form.cst_icms} onChange={(v) => set('cst_icms', v)} opcoes={CST_ICMS} vazio="Selecione…" required={grupoPaf || !form.csosn} />
         </Campo>
         <Campo rotulo="Alíquota do ICMS (%)" dica="Alíquota legal, também no Simples (PAF-NFC-e). Obrigatória no CST 00.">
           <NumberField value={form.aliquota_icms} onChange={(v) => set('aliquota_icms', v)} scale={2} className={INPUT_CLASS} />

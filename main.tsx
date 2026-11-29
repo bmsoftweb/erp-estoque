@@ -6,6 +6,7 @@ import '@/lib/origemMaster'; // antes das telas: guarda a marca ?master=1 antes 
 import { ThemeProvider } from '@/context/ThemeContext';
 import { App } from './App';
 import { Dica } from './components/Dica';
+import { SoComPaf } from './lib/paf';
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
@@ -14,7 +15,9 @@ createRoot(document.getElementById('root')!).render(
         <App />
         <Dica />
         {/* Telas de cadastro e consulta do PAF-NFC-e sem o Menu Fiscal (Requisito VI, § 1º, II) */}
-        <p className="fixed bottom-1 right-2 z-[999] text-[10px] font-black tracking-widest text-stone-400 pointer-events-none">MENU FISCAL INACESSÍVEL NESTA TELA</p>
+        <SoComPaf>
+          <p className="fixed bottom-1 right-2 z-[999] text-[10px] font-black tracking-widest text-stone-400 pointer-events-none">MENU FISCAL INACESSÍVEL NESTA TELA</p>
+        </SoComPaf>
       </ThemeProvider>
     </BrowserRouter>
   </React.StrictMode>,

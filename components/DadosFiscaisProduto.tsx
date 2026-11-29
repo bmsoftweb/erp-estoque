@@ -6,6 +6,7 @@ import { ComboTabela } from '@/components/ComboTabela';
 import { QuadroIbsCbs } from '@/components/QuadroIbsCbs';
 import { Campo, GradeCampos, INPUT_CLASS, ResumoRegistro, SecaoCrm, TelaCheia } from '@/components/FormCrm';
 import { formatNumber, parseBankingInput } from '@/lib/utils';
+import { useGrupoPaf } from '@/lib/paf';
 
 /**
  * Dados fiscais do produto (tela própria, aberta pela ação "Dados fiscais" da linha): o que a NF-e (bm-nfe)
@@ -50,6 +51,8 @@ const AVISO_COLUNA = 'Coluna ainda não criada em cad_produtos (veja extras/2026
 const AVISO_PAF = 'Coluna ainda não criada em cad_produtos (veja extras/2026-11-20_paf_nfce.sql do erp-pdv)';
 
 export const DadosFiscaisProduto: React.FC<{ produtoId: number; onVoltar: () => void }> = ({ produtoId, onVoltar }) => {
+  /** Alguma filial do grupo usa o PAF-NFC-e: o cadastro segue as exigências dele */
+  const grupoPaf = useGrupoPaf();
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -123,8 +126,8 @@ export const DadosFiscaisProduto: React.FC<{ produtoId: number; onVoltar: () => 
   const gtin = so(String(form.codigo_barras ?? ''), 14);
   // Mesma regra do servidor (grupoComST): com substituição tributária o CEST é obrigatório
   const comST = !!grupo && (['201', '202', '203', '500'].includes(grupo.csosn ?? '') || ['10', '30', '60', '70'].includes(grupo.cst_icms ?? ''));
-  // PAF-NFC-e (Requisito VII): toda mercadoria tem CEST; no serviço, só com substituição tributária
-  const cestObrigatorio = comST || !form.servico;
+  // PAF-NFC-e (Requisito VII): toda mercadoria tem CEST; sem filial no PAF (e no serviço), só com substituição tributária
+  const cestObrigatorio = comST || (grupoPaf && !form.servico);
 
   const salvar = async () => {
     setSalvando(true);
@@ -248,7 +251,7 @@ export const DadosFiscaisProduto: React.FC<{ produtoId: number; onVoltar: () => 
                 ? cestInfo.candidatos.length
                   ? 'Sem CEST específico para este NCM no Conv. ICMS 142/18 (há só itens genéricos por capítulo).'
                   : 'Nenhum CEST do Conv. ICMS 142/18 para este NCM.'
-                : (cestObrigatorio ? 'Obrigatório na mercadoria (PAF-NFC-e). ' : 'Obrigatório nos itens com substituição tributária. ') + 'A lista já traz os CEST do NCM; digite para pesquisar os demais.'
+                : (cestObrigatorio && !comST ? 'Obrigatório na mercadoria (PAF-NFC-e). ' : 'Obrigatório nos itens com substituição tributária. ') + 'A lista já traz os CEST do NCM; digite para pesquisar os demais.'
             }
           >
             <ComboTabela tabela="cest" value={form.cest} onChange={(v) => set('cest', v)} disabled={!tem('cest')} required={cestObrigatorio} extra={ncm.length === 8 ? { ncm } : undefined} sugerirAoAbrir={ncm.length === 8} />

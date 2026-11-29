@@ -121,16 +121,18 @@ const codigos = (l: Opcao[]) => l.map(([c]) => c);
 const num = (v: unknown) => Number(v) || 0;
 const fora0a100 = (v: number, nome: string) => (v < 0 || v > 100 ? [`${nome} deve ficar entre 0 e 100%.`] : []);
 
-/** Problemas do grupo (todos juntos); vazio = pode gravar */
-export function errosGrupo(g: Record<string, any>): string[] {
+/** Problemas do grupo (todos juntos); vazio = pode gravar. paf: o grupo de empresas tem filial no PAF-NFC-e */
+export function errosGrupo(g: Record<string, any>, paf = true): string[] {
   const s = (c: string) => String(g[c] ?? '').trim();
   const erros: string[] = [];
   if (!s('descricao')) erros.push('Informe a descrição.');
   if (!/^[0-8]$/.test(s('origem'))) erros.push('Origem da mercadoria: de 0 a 8.');
   if (s('cfop_dentro_uf') && !/^5\d{3}$/.test(s('cfop_dentro_uf'))) erros.push('CFOP dentro da UF: 4 dígitos começando por 5.');
   if (s('cfop_fora_uf') && !/^6\d{3}$/.test(s('cfop_fora_uf'))) erros.push('CFOP para outra UF: 4 dígitos começando por 6.');
-  // PAF-NFC-e (Ato DIAT 54/2026, P2/D5): CST e alíquota legal também no Simples, junto do CSOSN (a nota usa o CSOSN)
-  if (!s('cst_icms')) erros.push('Informe o CST do ICMS (no Simples Nacional também, junto do CSOSN: vai para o PAF-NFC-e).');
+  // PAF-NFC-e (Ato DIAT 54/2026, P2/D5): CST e alíquota legal também no Simples, junto do CSOSN (a nota usa o CSOSN).
+  // Sem filial no PAF: no Simples basta o CSOSN
+  if (paf && !s('cst_icms')) erros.push('Informe o CST do ICMS (no Simples Nacional também, junto do CSOSN: vai para o PAF-NFC-e).');
+  if (!paf && !s('cst_icms') && !s('csosn')) erros.push('Informe o CST do ICMS ou, no Simples Nacional, o CSOSN.');
   if (s('csosn') && !codigos(CSOSN).includes(s('csosn'))) erros.push(`CSOSN aceitos: ${codigos(CSOSN).join(', ')}.`);
   if (s('csosn') === '101' && !(num(g.aliquota_credito_sn) > 0)) erros.push('CSOSN 101: informe a alíquota de crédito do Simples.');
   if (s('cst_icms') && !codigos(CST_ICMS).includes(s('cst_icms'))) erros.push(`CST do ICMS aceitos: ${codigos(CST_ICMS).join(', ')}.`);

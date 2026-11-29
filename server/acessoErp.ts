@@ -99,3 +99,31 @@ export async function abrirSessao(req: Request, res: Response, u: any, f: Filial
   await session.save();
   return session;
 }
+
+/**
+ * UF do PAF-NFC-e que a filial segue (sys_empresas.paf_uf; null = não usa PAF). Cada estado tem os seus requisitos;
+ * hoje só o de SC é atendido. Lida a cada chamada: a troca no Master vale na hora, sem novo login.
+ */
+export async function pafUf(empresaId: number): Promise<string | null> {
+  const [[e]]: any = await masterPool.query('SELECT paf_uf FROM sys_empresas WHERE id = ?', [empresaId]).catch((err: any) => {
+    // Antes do script extras/2026-11-29_sys_empresas_paf_uf.sql do erp-pdv: o PAF de SC continua ligado, como era
+    if (err?.code === 'ER_BAD_FIELD_ERROR') return [[{ paf_uf: 'SC' }]];
+    throw err;
+  });
+  return e?.paf_uf ? String(e.paf_uf).toUpperCase() : null;
+}
+
+/**
+ * Algum PAF-NFC-e nas filiais ativas do grupo: o cadastro (produtos, grupos tributários) é do grupo, então segue as
+ * exigências do PAF se qualquer filial usar; senão uma filial de SC receberia produto incompleto e o Arquivo I travaria.
+ */
+export async function grupoUsaPaf(grupoId: number): Promise<boolean> {
+  const [l]: any = await masterPool
+    .query('SELECT 1 FROM sys_empresas WHERE grupo_id = ? AND paf_uf IS NOT NULL AND COALESCE(ativo, 1) = 1 LIMIT 1', [grupoId])
+    .catch((err: any) => {
+      // Antes do script extras/2026-11-29_sys_empresas_paf_uf.sql do erp-pdv: o PAF de SC continua valendo, como era
+      if (err?.code === 'ER_BAD_FIELD_ERROR') return [[{ 1: 1 }]];
+      throw err;
+    });
+  return l.length > 0;
+}

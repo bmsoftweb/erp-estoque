@@ -51,4 +51,10 @@ assert.deepEqual(gruposPadrao('presumido')[0], {
 assert.equal(gruposPadrao('real')[0].aliquota_cofins, 7.6);
 assert.ok(todos.every((g) => g.descricao.length <= 60));
 
+// Grupo sem filial no PAF-NFC-e: no Simples basta o CSOSN; sem CSOSN nem CST, pede um dos dois
+const simplesSemCst = { ...gruposPadrao('simples')[0], cst_icms: '' };
+assert.ok(errosGrupo(simplesSemCst).some((e) => /CST do ICMS/.test(e)));
+assert.deepEqual(errosGrupo(simplesSemCst, false), []);
+assert.ok(errosGrupo({ ...simplesSemCst, csosn: '' }, false).some((e) => /CST do ICMS ou, no Simples Nacional, o CSOSN/.test(e)));
+
 console.log('tributacao: ok');
