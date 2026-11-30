@@ -2,6 +2,14 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.14 — 2026-11-29
+
+- Produtos: ação "Clonar" abre a inclusão já preenchida com o cadastro e os dados fiscais; SKU e código de barras ficam em branco, e variantes, composição, embalagens e imagens não vão junto.
+- Produtos (formulário): botão "+" ao lado da Marca cadastra a marca (ou reaproveita a de mesmo nome) e já a escolhe.
+- Produtos (formulário): saem o Custo do produto e o Preço Custo da variante, porque o custo vem das entradas (custo médio); na alteração o valor gravado fica como está.
+- Produtos (serviço): com "É serviço" somem tipo, peso, medidas e "Controla lote"; na inclusão aparecem cTribNac (lista da LC 116, obrigatório e validado no servidor), código municipal, NBS, alíquota do ISS e ISS retido.
+- Dados fiscais (serviço): sai a Classificação fiscal (NCM, CEST); o quadro IBS/CBS passa para a seção "Serviço (NFS-e)", pela NBS.
+
 ## 0.1.13 — 2026-11-29
 
 - Dados fiscais do produto (grupo com PAF): mercadoria não grava sem NCM e CEST.

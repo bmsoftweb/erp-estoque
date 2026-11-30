@@ -47,6 +47,8 @@ function gtinOk(g: string) {
   return (10 - (d.reverse().reduce((s, n, i) => s + n * (i % 2 === 0 ? 3 : 1), 0) % 10)) % 10 === dv;
 }
 
+/** Campos só de mercadoria (NF-e/NFC-e): no serviço a seção "Classificação fiscal" some */
+const SO_MERCADORIA = ['ncm', 'cest', 'ex_tipi', 'cbenef', 'ind_escala', 'cnpj_fabricante'];
 const AVISO_COLUNA = 'Coluna ainda não criada em cad_produtos (veja extras/2026-11-09_dados_fiscais_produtos.sql)';
 const AVISO_PAF = 'Coluna ainda não criada em cad_produtos (veja extras/2026-11-20_paf_nfce.sql do erp-pdv)';
 
@@ -134,7 +136,8 @@ export const DadosFiscaisProduto: React.FC<{ produtoId: number; onVoltar: () => 
     setErro(null);
     try {
       const corpo: Record<string, any> = {};
-      for (const c of presentes) corpo[c] = form[c] ?? null;
+      // Serviço não tem classificação de mercadoria: a seção fica escondida e grava vazia
+      for (const c of presentes) corpo[c] = form.servico && SO_MERCADORIA.includes(c) ? null : form[c] ?? null;
       const r = await fetch(`/api/produtos/${produtoId}/fiscal`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'Não foi possível gravar os dados fiscais.');
@@ -220,6 +223,7 @@ export const DadosFiscaisProduto: React.FC<{ produtoId: number; onVoltar: () => 
         </GradeCampos>
       </SecaoCrm>
 
+      {!form.servico && (
       <SecaoCrm titulo="Classificação fiscal">
         <GradeCampos>
           <Campo
@@ -283,6 +287,7 @@ export const DadosFiscaisProduto: React.FC<{ produtoId: number; onVoltar: () => 
           {campoTexto('cnpj_fabricante', 'CNPJ do fabricante', 14, { hint: form.ind_escala === 'N' ? 'Obrigatório: escala não relevante.' : undefined })}
         </GradeCampos>
       </SecaoCrm>
+      )}
 
       <SecaoCrm titulo="Tributação">
         <GradeCampos>
@@ -334,7 +339,7 @@ export const DadosFiscaisProduto: React.FC<{ produtoId: number; onVoltar: () => 
             ))}
           </div>
         )}
-        {ncm.length === 8 && <QuadroIbsCbs codigo={ncm} cclassGrupo={grupo?.cclass_trib} className="mt-3" />}
+        {!form.servico && ncm.length === 8 && <QuadroIbsCbs codigo={ncm} cclassGrupo={grupo?.cclass_trib} className="mt-3" />}
       </SecaoCrm>
 
       <SecaoCrm titulo="Serviço (NFS-e)">
@@ -372,6 +377,10 @@ export const DadosFiscaisProduto: React.FC<{ produtoId: number; onVoltar: () => 
             <Toggle checked={Boolean(form.iss_retido)} onChange={(v) => set('iss_retido', v ? 1 : 0)} disabled={!tem('iss_retido')} />
           </Campo>
         </GradeCampos>
+        {/* Serviço também tem IBS/CBS: anexos da LC 214 pela NBS (na mercadoria o quadro é pelo NCM, em Tributação) */}
+        {Boolean(form.servico) && so(String(form.cnbs ?? ''), 9).length === 9 && (
+          <QuadroIbsCbs codigo={so(String(form.cnbs), 9)} cclassGrupo={grupo?.cclass_trib} className="mt-3" />
+        )}
       </SecaoCrm>
 
       {toast && (

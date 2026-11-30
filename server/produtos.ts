@@ -237,8 +237,17 @@ async function fiscalDaInclusao(db: any, dbName: string | undefined, corpo: Reco
   try {
     for (const c of ['codigo_barras', 'ncm', 'cest', 'grupo_tributario_id', 'iat', 'ippt', 'servico'] as const)
       if (existentes.has(c) && (c === 'codigo_barras' || c in corpo || (!paf && (c === 'iat' || c === 'ippt')))) f[c] = validarCampoFiscal(corpo, c, paf);
+    // ISS (NFS-e): só no serviço; na mercadoria a tela manda os campos vazios e eles ficam de fora
+    if (f.servico)
+      for (const c of ['cserv_nacional', 'cserv_municipal', 'cnbs', 'aliquota_iss', 'iss_retido'] as const)
+        if (existentes.has(c) && c in corpo) f[c] = validarCampoFiscal(corpo, c, paf);
   } catch (e: any) {
     return e.message;
+  }
+  if (f.servico && existentes.has('cserv_nacional')) {
+    if (!f.cserv_nacional) return 'Serviço: informe o código de tributação nacional (cTribNac, LC 116).';
+    const [s]: any = await db.execute(`SELECT id FROM ${dbName}.nfs_servicos_nacionais WHERE codigo = ?`, [f.cserv_nacional]);
+    if (!s.length) return 'Código de tributação nacional não encontrado na lista da LC 116.';
   }
   // Serviço também entra na Tabela de Mercadorias e Serviços com preço (Requisito VII, § 4º)
   if (paf && !(Number(corpo.preco_venda) > 0)) return 'Informe o preço de venda.';

@@ -17,6 +17,7 @@ import { AbasCrm } from '@/components/TelaHeader';
 import { FormCrm, Campo, INPUT_CLASS, TelaCheia, SecaoCrm, GradeCampos, ResumoRegistro } from '@/components/FormCrm';
 import { BotaoAcao, SeparadorAcoes, Vazio } from '@/components/MenuAcoes';
 import { Toggle } from '@/components/Toggle';
+import { ComboTabela } from '@/components/ComboTabela';
 import { motion, AnimatePresence, Reorder } from 'motion/react';
 import { 
   Plus, 
@@ -36,7 +37,8 @@ import {
   ChevronUp,
   ChevronDown,
   ChevronsDown,
-  ImageIcon
+  ImageIcon,
+  Copy
 } from 'lucide-react';
 import { getGridConfigs, saveGridConfigs, GridColumnConfig } from '@/lib/grid-config';
 import { formatCurrency, formatNumber, formatNumero, gravarSessao, lerSessao, parseBankingInput, tipoPelaColuna } from '@/lib/utils';
@@ -99,6 +101,8 @@ export default function ProdutosPage() {
   const [categorias, setCategorias] = useState<any[]>([]);
   const [unidades, setUnidades] = useState<any[]>([]);
   const [marcasLista, setMarcasLista] = useState<any[]>([]);
+  /** Janela "Nova marca" do formulário do produto (null = fechada) */
+  const [novaMarca, setNovaMarca] = useState<string | null>(null);
   const [atributosLista, setAtributosLista] = useState<any[]>([]);
   const [gridConfigs, setGridConfigs] = useState<GridColumnConfig[]>([]);
   const [isSavingGrid, setIsSavingGrid] = useState(false);
@@ -1124,7 +1128,11 @@ export default function ProdutosPage() {
   };
 
   // Inclusão de mercadoria: campos fiscais obrigatórios do PAF-NFC-e (Requisito VII); na alteração ficam na tela "Dados fiscais"
-  const FISCAL_NOVO = { ncm: '', cest: '', grupo_tributario_id: '', iat: 'A', ippt: 'T', servico: 0, sem_gtin: false };
+  const FISCAL_NOVO = {
+    ncm: '', cest: '', grupo_tributario_id: '', iat: 'A', ippt: 'T', servico: 0, sem_gtin: false,
+    // ISS (NFS-e), só quando é serviço; alíquota vazia = a do município
+    cserv_nacional: '', cserv_municipal: '', cnbs: '', aliquota_iss: null as number | null, iss_retido: 0,
+  };
   const [fiscalNovo, setFiscalNovo] = useState(FISCAL_NOVO);
   const [gruposFiscais, setGruposFiscais] = useState<{ id: number; descricao: string }[]>([]);
   const setF = (campo: keyof typeof FISCAL_NOVO, valor: any) => setFiscalNovo((f) => ({ ...f, [campo]: valor }));
@@ -1179,6 +1187,64 @@ export default function ProdutosPage() {
     }
     setError('');
     setActiveTab('edit');
+  };
+
+  /**
+   * Clonar: inclusão já preenchida com o cadastro e os dados fiscais do produto. SKU (automático) e código de barras
+   * ficam em branco porque são únicos; variantes, composição, embalagens e imagens não vão junto.
+   */
+  const clonar = (p: Produto) => {
+    openForm(null);
+    setFormData((f) => ({
+      ...f,
+      nome: p.nome,
+      descricao: p.descricao || '',
+      tipo_produto: p.tipo_produto,
+      categoria_id: p.categoria_id?.toString() || '',
+      marca_id: (p as any).marca_id?.toString() || '',
+      unidade_id: p.unidade_id,
+      preco_custo: Number(p.preco_custo) || 0,
+      preco_venda: Number(p.preco_venda) || 0,
+      peso_kg: Number(p.peso_kg) || 0,
+      altura_cm: Number(p.altura_cm) || 0,
+      largura_cm: Number(p.largura_cm) || 0,
+      comprimento_cm: Number(p.comprimento_cm) || 0,
+      controla_lote: Number(p.controla_lote) ? 1 : 0,
+      atributos_selecionados: p.atributos_vinculados ? p.atributos_vinculados.split(',').map(Number) : [],
+    }));
+    const x = p as any;
+    setFiscalNovo({
+      ...FISCAL_NOVO,
+      ncm: x.ncm || '',
+      cest: x.cest || '',
+      grupo_tributario_id: x.grupo_tributario_id ? String(x.grupo_tributario_id) : '',
+      iat: x.iat || FISCAL_NOVO.iat,
+      ippt: x.ippt || FISCAL_NOVO.ippt,
+      servico: Number(x.servico) ? 1 : 0,
+      // Original "SEM GTIN" continua sem; com GTIN, o clone precisa do próprio código (ou ligar Sem GTIN)
+      sem_gtin: !x.codigo_barras,
+      cserv_nacional: x.cserv_nacional || '',
+      cserv_municipal: x.cserv_municipal || '',
+      cnbs: x.cnbs || '',
+      aliquota_iss: x.aliquota_iss === null || x.aliquota_iss === undefined ? null : Number(x.aliquota_iss),
+      iss_retido: Number(x.iss_retido) ? 1 : 0,
+    });
+  };
+
+  /** Cadastra a marca digitada (ou reaproveita a de mesmo nome) e já a escolhe no produto */
+  const criarMarca = async () => {
+    const descricao = String(novaMarca ?? '').trim();
+    if (!descricao) throw new Error('Informe o nome da marca.');
+    let marca = marcasLista.find((m) => String(m.descricao).trim().toLowerCase() === descricao.toLowerCase());
+    if (!marca) {
+      const r = await fetch('/api/marcas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ descricao }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Não foi possível cadastrar a marca.');
+      marca = { id: d.id, descricao: d.descricao };
+      setMarcasLista((l) => [...l, marca].sort((a, b) => String(a.descricao).localeCompare(String(b.descricao), 'pt-BR')));
+    }
+    setFormData((f) => ({ ...f, marca_id: String(marca.id) }));
+    setNovaMarca(null);
   };
 
   const closeTab = () => setActiveTab('grid');
@@ -1478,6 +1544,10 @@ export default function ProdutosPage() {
     }
   };
 
+  /** Serviço: na inclusão pela chave "É serviço"; na alteração pelo cadastro (muda na tela Dados fiscais) */
+  const ehServico = editingProduto ? Number((editingProduto as any).servico) === 1 : Boolean(fiscalNovo.servico);
+  const SO_MERCADORIA = ['tipo_produto', 'peso_kg', 'altura_cm', 'largura_cm', 'comprimento_cm', 'controla_lote'];
+
   const handleSaveProduto = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitLoading(true);
@@ -1485,12 +1555,16 @@ export default function ProdutosPage() {
 
     const url = editingProduto ? `/api/produtos/${editingProduto.id}` : '/api/produtos';
     const method = editingProduto ? 'PATCH' : 'POST';
+    // Serviço: sem tipo, peso, medidas nem lote (os campos ficam escondidos); grava simples e sem medidas
+    const dados = ehServico
+      ? { ...formData, tipo_produto: 'simples' as const, peso_kg: 0, altura_cm: 0, largura_cm: 0, comprimento_cm: 0, controla_lote: 0, atributos_selecionados: [] }
+      : formData;
 
     try {
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingProduto ? formData : { ...formData, ...fiscalNovo })
+        body: JSON.stringify(editingProduto ? dados : { ...dados, ...fiscalNovo })
       });
 
       if (res.ok) {
@@ -1674,6 +1748,7 @@ export default function ProdutosPage() {
                     <BotaoAcao icone={Warehouse} titulo="Estoque" descricao="Quantidade do produto em cada localização da filial" onClick={() => { setSelectedProduto(r); setActiveTab('estoque'); }} />
                     <BotaoAcao icone={Store} titulo="B2B" descricao="Publicação no portal B2B, aplicação, múltiplo de venda, promoção, estoque mínimo e descontos por volume" onClick={() => { setSelectedProduto(r); setActiveTab('b2b'); }} />
                     <BotaoAcao icone={ArrowLeftRight} titulo="Movimento" descricao="Entradas, saídas e transferências deste produto" onClick={() => router.push(`/movimento?produto_id=${r.id}`)} />
+                    <BotaoAcao icone={Copy} titulo="Clonar" descricao="Novo produto com os dados deste (SKU e código de barras em branco)" onClick={() => clonar(r)} />
                     <SeparadorAcoes />
                     <BotaoAcao icone={Pencil} titulo="Editar" descricao="Abre o registro para edição" onClick={() => openForm(r)} />
                     <BotaoAcao icone={Trash2} titulo="Excluir" descricao="Apaga o registro (pede confirmação)" tom="perigo" onClick={() => handleDeleteProduto(r.id)} />
@@ -1985,7 +2060,7 @@ export default function ProdutosPage() {
                       { label: 'Unidade', key: 'unidade_id', type: 'unit_select' },
                       { label: 'Tipo', key: 'tipo_produto', type: 'select' },
                       { label: 'Código Barras', key: 'codigo_barras', type: 'text' },
-                      { label: 'Custo', key: 'preco_custo', type: 'currency' },
+                      // Sem Custo: o custo vem das entradas (custo médio); o valor gravado continua indo intacto na alteração
                       { label: 'Venda', key: 'preco_venda', type: 'currency' },
                       { label: 'Peso (kg)', key: 'peso_kg', type: 'decimal' },
                       // Medidas de 1 unidade de estoque (cubagem do erp-wms); vazio = não informado
@@ -1994,7 +2069,7 @@ export default function ProdutosPage() {
                       { label: 'Comprimento (cm)', key: 'comprimento_cm', type: 'decimal', casas: 2 },
                       // Sem controle, a entrada de nota (erp-compras) põe tudo no lote "0"; com controle, exige o lote da nota
                       { label: 'Controla lote', key: 'controla_lote', type: 'toggle' }
-                    ].map((field) => (
+                    ].filter((field) => !(ehServico && SO_MERCADORIA.includes(field.key))).map((field) => (
                 <Campo key={field.key} rotulo={field.label} span={['nome', 'categoria_id'].includes(field.key) || field.type === 'select' ? 2 : 1}>
                           {field.type === 'textarea' ? (
                             <textarea value={(formData[field.key as keyof typeof formData] || '') as any} onChange={(e) => setFormData({...formData, [field.key]: e.target.value})} onFocus={(e) => e.target.select()} className={INPUT_CLASS} />
@@ -2076,12 +2151,18 @@ export default function ProdutosPage() {
                               ))}
                             </select>
                           ) : field.type === 'brand_select' ? (
-                            <select value={formData.marca_id} onChange={(e) => setFormData({...formData, marca_id: e.target.value})} className={INPUT_CLASS}>
-                              <option value="">Nenhuma</option>
-                              {marcasLista.map(brand => (
-                                <option key={brand.id} value={brand.id}>{brand.descricao}</option>
-                              ))}
-                            </select>
+                            <div className="flex gap-1.5">
+                              <select value={formData.marca_id} onChange={(e) => setFormData({...formData, marca_id: e.target.value})} className={`${INPUT_CLASS} flex-1 min-w-0`}>
+                                <option value="">Nenhuma</option>
+                                {marcasLista.map(brand => (
+                                  <option key={brand.id} value={brand.id}>{brand.descricao}</option>
+                                ))}
+                              </select>
+                              <button type="button" onClick={() => setNovaMarca('')} title="Nova marca" data-dica-desc="Cadastra uma marca que ainda não existe e já a escolhe no produto"
+                                className="shrink-0 px-2.5 rounded-lg border border-stone-300 dark:border-stone-700 text-stone-500 hover:text-blue-600 hover:border-blue-400 hover:bg-blue-50 dark:text-stone-400 dark:hover:text-blue-400 dark:hover:bg-blue-950/40 transition-colors cursor-pointer">
+                                <Plus className="w-4 h-4" />
+                              </button>
+                            </div>
                           ) : field.type === 'category_select' ? (
                             <select value={formData.categoria_id} onChange={(e) => setFormData({...formData, categoria_id: e.target.value})} className={INPUT_CLASS}>
                               <option value="">Nenhuma</option>
@@ -2120,7 +2201,24 @@ export default function ProdutosPage() {
                     {gruposFiscais.map((g) => <option key={g.id} value={g.id}>{g.descricao}</option>)}
                   </select>
                 </Campo>,
-                ...(fiscalNovo.servico ? [] : [
+                ...(fiscalNovo.servico ? [
+                  <Campo key="cserv_nacional" rotulo="Código de tributação nacional (cTribNac)" span={3} dica="Item, subitem e desdobro da LC 116: escolha na lista (código ou parte da descrição).">
+                    <ComboTabela tabela="servico" required value={fiscalNovo.cserv_nacional} onChange={(v) => setF('cserv_nacional', v ?? '')} />
+                  </Campo>,
+                  <Campo key="cserv_municipal" rotulo="Código municipal (cTribMun)" dica="3 dígitos; 000 = sem código municipal">
+                    <input type="text" inputMode="numeric" maxLength={3} placeholder="000" value={fiscalNovo.cserv_municipal} onFocus={(e) => e.target.select()} onChange={(e) => setF('cserv_municipal', e.target.value.replace(/\D/g, ''))} className={`${INPUT_CLASS} font-mono`} />
+                  </Campo>,
+                  <Campo key="cnbs" rotulo="NBS (cNBS)" span={2} dica={fiscalNovo.cserv_nacional.length === 6 ? 'Só as NBS aceitas para o serviço escolhido (Anexo VIII).' : 'Escolha antes o serviço (cTribNac) para ver só as NBS que correspondem a ele.'}>
+                    <ComboTabela tabela="nbs" value={fiscalNovo.cnbs} onChange={(v) => setF('cnbs', v ?? '')} extra={fiscalNovo.cserv_nacional.length === 6 ? { item: fiscalNovo.cserv_nacional.slice(0, 4) } : undefined} sugerirAoAbrir />
+                  </Campo>,
+                  <Campo key="aliquota_iss" rotulo="Alíquota do ISS (%)" dica="Em branco, vale a do município.">
+                    <input type="text" inputMode="numeric" value={fiscalNovo.aliquota_iss === null ? '' : formatNumber(fiscalNovo.aliquota_iss, 2)} onFocus={(e) => e.target.select()}
+                      onChange={(e) => setF('aliquota_iss', e.target.value.replace(/\D/g, '') === '' ? null : parseBankingInput(e.target.value, 2))} className={`${INPUT_CLASS} font-mono`} />
+                  </Campo>,
+                  <Campo key="iss_retido" rotulo="ISS retido" dica="Ligado quando o ISS é retido pelo tomador">
+                    <Toggle checked={Boolean(fiscalNovo.iss_retido)} onChange={(v) => setF('iss_retido', v ? 1 : 0)} />
+                  </Campo>,
+                ] : [
                   ...(grupoPaf && (formData.tipo_produto === 'simples' || formData.tipo_produto === 'composto') ? [
                     <Campo key="sem_gtin" rotulo="Sem GTIN" dica='Ligado: a nota sai "SEM GTIN" quando o código de barras ficar em branco'>
                       <Toggle checked={fiscalNovo.sem_gtin} onChange={(v) => setF('sem_gtin', v)} />
@@ -2193,9 +2291,7 @@ export default function ProdutosPage() {
                     <Campo rotulo="Código Barras">
                       <input type="text" value={formDataVariante.codigo_barras || ''} onChange={(e) => setFormDataVariante({ ...formDataVariante, codigo_barras: e.target.value })} onFocus={(e) => e.target.select()} className={INPUT_CLASS} />
                     </Campo>
-                    <Campo rotulo="Preço Custo">
-                      <input type="text" value={formatCurrency(formDataVariante.preco_custo)} onFocus={(e) => e.target.select()} onChange={(e) => handleVariantNumericChange('preco_custo', e.target.value, 2)} className={INPUT_CLASS + ' font-mono'} />
-                    </Campo>
+                    {/* Sem Preço Custo: vem das entradas; na alteração o valor gravado vai intacto */}
                     <Campo rotulo="Preço Venda">
                       <input type="text" value={formatCurrency(formDataVariante.preco_venda)} onFocus={(e) => e.target.select()} onChange={(e) => handleVariantNumericChange('preco_venda', e.target.value, 2)} className={INPUT_CLASS + ' font-mono'} />
                     </Campo>
@@ -2253,6 +2349,21 @@ export default function ProdutosPage() {
           )}
         </div>
 
+
+        {novaMarca !== null && (
+          <ConfirmDialog
+            titulo="Nova marca"
+            mensagem="A marca é cadastrada e já fica escolhida neste produto."
+            confirmar="Cadastrar"
+            tom="normal"
+            onConfirmar={criarMarca}
+            onCancelar={() => setNovaMarca(null)}
+          >
+            <Campo rotulo="Nome da marca">
+              <input autoFocus required maxLength={50} value={novaMarca} onChange={(e) => setNovaMarca(e.target.value)} onFocus={(e) => e.target.select()} className={INPUT_CLASS} />
+            </Campo>
+          </ConfirmDialog>
+        )}
 
         {deleteConfirm.isOpen && (
           <ConfirmDialog
