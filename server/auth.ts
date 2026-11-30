@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { abrirSessao, autenticar, ErroAcesso, grupoUsaPaf, pafUf } from './acessoErp.js';
+import { abrirSessao, autenticar, entrarPorToken, ErroAcesso, grupoUsaPaf, pafUf } from './acessoErp.js';
 import { getIronSession } from 'iron-session';
 import { sessionOptions, SessionData } from './session.js';
 import { lerConfigGrid, salvarConfigGrid, lerConfigListas, salvarConfigListas } from './config-grid.js';
@@ -34,6 +34,13 @@ export function createAuthRouter() {
     const q = new URL(req.originalUrl, 'http://localhost').searchParams;
     const volta = voltaPermitida(q.get('volta'));
     try {
+      // Link de outro módulo (erp-vendas › Produtos): token assinado, abre direto na tela pedida
+      const sso = q.get('sso');
+      if (sso) {
+        const { u, f } = await entrarPorToken(sso);
+        await abrirSessao(req, res, u, f);
+        return redirecionar(res, q.get('ir') === 'produtos' ? '/produtos?master=1' : '/?master=1');
+      }
       const credencial = Buffer.from(q.get('user') || '', 'base64').toString('utf8');
       const i = credencial.indexOf(':');
       if (i < 1) throw new ErroAcesso(400, 'Acesso inválido: abra o módulo pelo Master.');

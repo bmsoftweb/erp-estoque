@@ -81,6 +81,29 @@ export async function autenticar(login: string, senha: string): Promise<{ u: any
   return { u, filiais };
 }
 
+/**
+ * Entrada por link de outro módulo (opção Produtos do erp-vendas): token de 5 min no formato do erp-nfe/erp-nfs,
+ * base64url({uid, emp, exp}).assinatura HMAC-SHA256 com o SESSION_SECRET deste app.
+ */
+export async function entrarPorToken(token: string): Promise<{ u: any; f: Filial }> {
+  const [corpo, assinatura] = token.split('.');
+  const esperada = crypto.createHmac('sha256', process.env.SESSION_SECRET || '').update(corpo || '').digest();
+  const recebida = Buffer.from(assinatura || '', 'base64url');
+  if (!corpo || recebida.length !== esperada.length || !crypto.timingSafeEqual(recebida, esperada))
+    throw new ErroAcesso(401, 'Link de acesso inválido: abra de novo pelo módulo de origem.');
+  const d = JSON.parse(Buffer.from(corpo, 'base64url').toString('utf8'));
+  if (!(Number(d.exp) > Date.now())) throw new ErroAcesso(401, 'Link de acesso vencido: abra de novo pelo módulo de origem.');
+  const [rows]: any = await masterPool.query(
+    `SELECT u.id, u.login, u.empresa_id, (SELECT p.nome FROM sys_perfis p WHERE p.id = u.perfil_id) AS perfil
+       FROM sys_usuarios u WHERE u.ativo = 1 AND u.id = ? LIMIT 1`,
+    [Number(d.uid)],
+  );
+  if (!rows.length) throw new ErroAcesso(401, 'Usuário não localizado ou inativo.');
+  const f = (await filiaisDo(rows[0])).find((x) => Number(x.id) === Number(d.emp));
+  if (!f) throw new ErroAcesso(403, 'Esta empresa não está liberada para o usuário no Estoque.');
+  return { u: rows[0], f };
+}
+
 /** Abre a sessão do estoque na filial escolhida */
 export async function abrirSessao(req: Request, res: Response, u: any, f: Filial) {
   await masterPool.query('UPDATE sys_usuarios SET ultimo_acesso = NOW() WHERE id = ?', [u.id]).catch(() => {});

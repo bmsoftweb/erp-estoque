@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.15 — 2026-11-30
+
+- Entrada por link de outro módulo: `/api/entrar?sso=<token>&ir=produtos` abre a sessão com o token de 5 min assinado com o SESSION_SECRET (formato do erp-nfe/erp-nfs) e vai direto para Produtos; usado pela opção Produtos do erp-vendas. Ao Sair, a aba fecha, como na entrada pelo Master.
+
 ## 0.1.14 — 2026-11-29
 
 - Produtos: ação "Clonar" abre a inclusão já preenchida com o cadastro e os dados fiscais; SKU e código de barras ficam em branco, e variantes, composição, embalagens e imagens não vão junto.
