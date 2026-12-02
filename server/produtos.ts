@@ -236,7 +236,7 @@ async function fiscalDaInclusao(db: any, dbName: string | undefined, corpo: Reco
   const f: Record<string, any> = {};
   try {
     for (const c of ['codigo_barras', 'ncm', 'cest', 'grupo_tributario_id', 'iat', 'ippt', 'servico'] as const)
-      if (existentes.has(c) && (c === 'codigo_barras' || c in corpo || (!paf && (c === 'iat' || c === 'ippt')))) f[c] = validarCampoFiscal(corpo, c, paf);
+      if (existentes.has(c) && (c === 'codigo_barras' || c in corpo || c === 'iat' || c === 'ippt')) f[c] = validarCampoFiscal(corpo, c, paf);
     // ISS (NFS-e): só no serviço; na mercadoria a tela manda os campos vazios e eles ficam de fora
     if (f.servico)
       for (const c of ['cserv_nacional', 'cserv_municipal', 'cnbs', 'aliquota_iss', 'iss_retido'] as const)
@@ -429,6 +429,8 @@ export function createProdutosRouter() {
         return res.status(400).json({ error: e.message });
       }
       Object.assign(fiscal, med);
+      // "Vai para a cozinha" (pedido para a produção do erp-pdv, PAF-NFC-e Requisito XV): só com a coluna criada
+      if ('cozinha' in req.body && (await colunasExistentes(db, dbName)).has('cozinha')) fiscal.cozinha = req.body.cozinha ? 1 : 0;
       const extras = Object.keys(fiscal);
       const skuDigitado = String(sku ?? '').trim();
       // SKU em branco: SKU-<id com 6 dígitos>, trocado na mesma transação (a coluna é NOT NULL e única por grupo)
@@ -693,9 +695,20 @@ export function createProdutosRouter() {
       }
       const db = await getDb();
       const dbName = session.dbConfig?.database;
+      // Chave "É serviço" do formulário: virando serviço, sai a classificação de mercadoria (como em Dados fiscais);
+      // o resto dos dados fiscais (NCM da mercadoria, cTribNac do serviço) se completa em Dados fiscais
+      const extra: Record<string, number | string | null> = { ...med };
+      if ('cozinha' in req.body && (await colunasExistentes(db, dbName)).has('cozinha')) extra.cozinha = req.body.cozinha ? 1 : 0;
+      if ('servico' in req.body) {
+        const existentes = await colunasExistentes(db, dbName);
+        if (existentes.has('servico')) {
+          extra.servico = req.body.servico ? 1 : 0;
+          if (extra.servico) for (const c of ['ncm', 'cest', 'ex_tipi', 'cbenef', 'ind_escala', 'cnpj_fabricante']) if (existentes.has(c)) extra[c] = null;
+        }
+      }
       const [r]: any = await db.execute(
-        `UPDATE ${dbName}.cad_produtos SET sku = ?, nome = ?, descricao = ?, tipo_produto = ?, categoria_id = ?, marca_id = ?, unidade_id = ?, preco_custo = ?, preco_venda = ?, ativo = ?, controla_lote = ?, codigo_barras = ?${Object.keys(med).map((c) => `, ${c} = ?`).join('')} WHERE id = ? AND grupo_id = ?`,
-        [String(sku ?? '').trim() || skuAutomatico(id), String(nome).trim(), descricao, tipo_produto, categoria_id || null, marca_id || null, unidade_id, preco_custo, preco_venda, ativo, Number(controla_lote) ? 1 : 0, gtin, ...Object.values(med), id, grupoDa(session)]
+        `UPDATE ${dbName}.cad_produtos SET sku = ?, nome = ?, descricao = ?, tipo_produto = ?, categoria_id = ?, marca_id = ?, unidade_id = ?, preco_custo = ?, preco_venda = ?, ativo = ?, controla_lote = ?, codigo_barras = ?${Object.keys(extra).map((c) => `, ${c} = ?`).join('')} WHERE id = ? AND grupo_id = ?`,
+        [String(sku ?? '').trim() || skuAutomatico(id), String(nome).trim(), descricao, tipo_produto, categoria_id || null, marca_id || null, unidade_id, preco_custo, preco_venda, ativo, Number(controla_lote) ? 1 : 0, gtin, ...Object.values(extra), id, grupoDa(session)]
       );
       if (!r.affectedRows) return res.status(404).json({ error: 'Produto não encontrado.' });
   

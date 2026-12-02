@@ -140,6 +140,14 @@ export async function pafUf(empresaId: number): Promise<string | null> {
  * Algum PAF-NFC-e nas filiais do grupo (inativa também: os produtos dela continuam no Arquivo I; para liberar, marque "Não usa"): o cadastro (produtos, grupos tributários) é do grupo, então segue as
  * exigências do PAF se qualquer filial usar; senão uma filial de SC receberia produto incompleto e o Arquivo I travaria.
  */
+/** Alguma filial do grupo é bar/restaurante (sys_empresas.paf_restaurante, script extras/2026-12-02_pdv_contas.sql do erp-pdv) */
+export async function grupoRestaurante(grupoId: number): Promise<boolean> {
+  const [l]: any = await masterPool
+    .query('SELECT 1 FROM sys_empresas WHERE grupo_id = ? AND paf_restaurante = 1 LIMIT 1', [grupoId])
+    .catch((err: any) => (err?.code === 'ER_BAD_FIELD_ERROR' ? [[]] : Promise.reject(err))); // antes do script: nenhuma
+  return l.length > 0;
+}
+
 export async function grupoUsaPaf(grupoId: number): Promise<boolean> {
   const [l]: any = await masterPool
     .query('SELECT 1 FROM sys_empresas WHERE grupo_id = ? AND paf_uf IS NOT NULL LIMIT 1', [grupoId])

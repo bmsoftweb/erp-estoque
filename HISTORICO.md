@@ -2,6 +2,12 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.16 — 2026-12-02
+
+- Produto com a chave "Vai para a cozinha" (`cad_produtos.cozinha`, script `extras/2026-12-02_pdv_contas_cozinha.sql` do erp-pdv), só quando alguma filial do grupo é bar/restaurante (`paf_restaurante`): lançado numa mesa ou comanda, aparece na tela da cozinha do erp-pdv até ficar pronto.
+- Chave "É serviço" na alteração do produto: trocar entre mercadoria e serviço abre os Dados fiscais ao salvar, para completar o NCM ou o cTribNac; virando serviço, saem NCM, CEST e os demais campos de mercadoria.
+- IAT e IPPT sempre validados ao salvar, também nos grupos com PAF.
+
 ## 0.1.15 — 2026-11-30
 
 - Entrada por link de outro módulo: `/api/entrar?sso=<token>&ir=produtos` abre a sessão com o token de 5 min assinado com o SESSION_SECRET (formato do erp-nfe/erp-nfs) e vai direto para Produtos; usado pela opção Produtos do erp-vendas. Ao Sair, a aba fecha, como na entrada pelo Master.

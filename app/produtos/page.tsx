@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { useGrupoPaf } from '@/lib/paf';
+import { useGrupoPaf, useGrupoRestaurante } from '@/lib/paf';
 import { useRouter } from '@/lib/nav';
 import { ListaCrm } from '@/components/ListaCrm';
 import { DadosFiscaisProduto } from '@/components/DadosFiscaisProduto';
@@ -149,6 +149,9 @@ export default function ProdutosPage() {
   // PAF-NFC-e (Arquivo I, P2): produtos com a tributação incompleta travam o arquivo; recarrega ao voltar para a lista
   /** Alguma filial do grupo usa o PAF-NFC-e: inclusão de mercadoria com CEST e GTIN/"Sem GTIN" */
   const grupoPaf = useGrupoPaf();
+  /** Filial de bar/restaurante no grupo: o produto ganha a chave "Vai para a cozinha" (pedido para a produção no erp-pdv) */
+  const grupoRestaurante = useGrupoRestaurante();
+  const [cozinha, setCozinha] = useState(0);
   const [incompletos, setIncompletos] = useState<{ id: number; nome: string; ativo: number; grupo: string | null; falta: string[] }[]>([]);
   const [verIncompletos, setVerIncompletos] = useState(false);
   const [expandedRows, setExpandedRows] = useState<number[]>([]);
@@ -1134,12 +1137,16 @@ export default function ProdutosPage() {
     cserv_nacional: '', cserv_municipal: '', cnbs: '', aliquota_iss: null as number | null, iss_retido: 0,
   };
   const [fiscalNovo, setFiscalNovo] = useState(FISCAL_NOVO);
+  /** Chave "É serviço" na alteração (na inclusão fica em fiscalNovo.servico) */
+  const [servicoEdicao, setServicoEdicao] = useState(0);
   const [gruposFiscais, setGruposFiscais] = useState<{ id: number; descricao: string }[]>([]);
   const setF = (campo: keyof typeof FISCAL_NOVO, valor: any) => setFiscalNovo((f) => ({ ...f, [campo]: valor }));
 
   const openForm = (produto: Produto | null = null) => {
     if (produto) {
       setEditingProduto(produto);
+      setServicoEdicao(Number((produto as any).servico) ? 1 : 0);
+      setCozinha(Number((produto as any).cozinha) ? 1 : 0);
       setFormData({
         sku: produto.sku,
         nome: produto.nome,
@@ -1164,6 +1171,7 @@ export default function ProdutosPage() {
     } else {
       setEditingProduto(null);
       setFiscalNovo(FISCAL_NOVO);
+      setCozinha(0);
       fetch('/api/fiscal?tipo=grupos').then((r) => (r.ok ? r.json() : [])).then(setGruposFiscais).catch(() => {});
       setFormData({ 
         sku: '', 
@@ -1545,7 +1553,7 @@ export default function ProdutosPage() {
   };
 
   /** Serviço: na inclusão pela chave "É serviço"; na alteração pelo cadastro (muda na tela Dados fiscais) */
-  const ehServico = editingProduto ? Number((editingProduto as any).servico) === 1 : Boolean(fiscalNovo.servico);
+  const ehServico = editingProduto ? servicoEdicao === 1 : Boolean(fiscalNovo.servico);
   const SO_MERCADORIA = ['tipo_produto', 'peso_kg', 'altura_cm', 'largura_cm', 'comprimento_cm', 'controla_lote'];
 
   const handleSaveProduto = async (e: React.FormEvent) => {
@@ -1564,12 +1572,14 @@ export default function ProdutosPage() {
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingProduto ? dados : { ...dados, ...fiscalNovo })
+        body: JSON.stringify({ ...(editingProduto ? { ...dados, servico: servicoEdicao } : { ...dados, ...fiscalNovo }), ...(grupoRestaurante && { cozinha }) })
       });
 
       if (res.ok) {
         await loadProdutos(true);
-        closeTab();
+        // Trocou mercadoria <-> serviço: abre os Dados fiscais para completar (NCM da mercadoria ou cTribNac do serviço)
+        if (editingProduto && servicoEdicao !== (Number((editingProduto as any).servico) ? 1 : 0)) openFiscal({ ...editingProduto, nome: dados.nome, servico: servicoEdicao } as Produto);
+        else closeTab();
       } else {
         const data = await res.json();
         setError(data.error || 'Erro ao salvar produto.');
@@ -2191,6 +2201,16 @@ export default function ProdutosPage() {
                           )}
                         </Campo>
               ))}
+              {grupoRestaurante && (
+                <Campo rotulo="Vai para a cozinha" dica="Lançado numa mesa ou comanda, aparece na tela da cozinha do PDV (/cozinha) até ficar pronto">
+                  <Toggle checked={cozinha === 1} onChange={(v) => setCozinha(v ? 1 : 0)} />
+                </Campo>
+              )}
+              {editingProduto && (
+                <Campo rotulo="É serviço" dica="Trocar entre mercadoria e serviço abre os Dados fiscais ao salvar, para completar o NCM (mercadoria) ou o cTribNac (serviço)">
+                  <Toggle checked={servicoEdicao === 1} onChange={(v) => setServicoEdicao(v ? 1 : 0)} />
+                </Campo>
+              )}
               {!editingProduto && [
                 <Campo key="servico" rotulo="É serviço" dica="Serviço não pede NCM, CEST, IAT, IPPT nem GTIN; o grupo tributário é obrigatório também no serviço (PAF-NFC-e)">
                   <Toggle checked={Boolean(fiscalNovo.servico)} onChange={(v) => setF('servico', v ? 1 : 0)} />
