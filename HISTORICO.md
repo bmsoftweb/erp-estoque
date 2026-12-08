@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.17 — 2026-12-07
+
+- Login: usuário de grupo com a edição Lite (marcada no BM-Master em Grupos, `sys_grupos.config.edicao`) não entra mais neste módulo e é avisado para usar o BM-ERP Lite. Grupo sem a marca entra como antes.
+
 ## 0.1.16 — 2026-12-02
 
 - Produto com a chave "Vai para a cozinha" (`cad_produtos.cozinha`, script `extras/2026-12-02_pdv_contas_cozinha.sql` do erp-pdv), só quando alguma filial do grupo é bar/restaurante (`paf_restaurante`): lançado numa mesa ou comanda, aparece na tela da cozinha do erp-pdv até ficar pronto.
