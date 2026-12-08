@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { abrirSessao, autenticar, entrarPorToken, ErroAcesso, grupoRestaurante, grupoUsaPaf, pafUf } from './acessoErp.js';
+import { abrirSessao, entrarPorToken, ErroAcesso, grupoRestaurante, grupoUsaPaf, pafUf } from './acessoErp.js';
+import { autenticarNoModulo as autenticar, soComModulo } from './moduloLiberado.js';
 import { getIronSession } from 'iron-session';
 import { sessionOptions, SessionData } from './session.js';
 import { lerConfigGrid, salvarConfigGrid, lerConfigListas, salvarConfigListas } from './config-grid.js';
@@ -38,6 +39,7 @@ export function createAuthRouter() {
       const sso = q.get('sso');
       if (sso) {
         const { u, f } = await entrarPorToken(sso);
+        await soComModulo(Number(u.id), [f]);
         await abrirSessao(req, res, u, f);
         return redirecionar(res, q.get('ir') === 'produtos' ? '/produtos?master=1' : '/?master=1');
       }

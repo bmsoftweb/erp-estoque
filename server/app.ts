@@ -1,5 +1,6 @@
 import express from 'express';
 import { createAuthRouter } from './auth.js';
+import { conferirModulo } from './moduloLiberado.js';
 import { createAtributosRouter } from './atributos.js';
 import { createCategoriasRouter } from './categorias.js';
 import { createDashboardRouter } from './dashboard.js';
@@ -24,6 +25,7 @@ export function createApp() {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
 
+  app.use('/api', conferirModulo); // módulo liberado para a empresa e o usuário (BM-Master)
   app.use('/api', createAuthRouter());
   app.use('/api', createAtributosRouter());
   app.use('/api', createCategoriasRouter());
