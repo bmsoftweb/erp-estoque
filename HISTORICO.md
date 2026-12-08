@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.18 — 2026-12-07
+
+- Comentário do login com o nome novo do BM-ERP Lite (erp-lite). Nada muda no uso.
+
 ## 0.1.17 — 2026-12-07
 
 - Login: usuário de grupo com a edição Lite (marcada no BM-Master em Grupos, `sys_grupos.config.edicao`) não entra mais neste módulo e é avisado para usar o BM-ERP Lite. Grupo sem a marca entra como antes.
