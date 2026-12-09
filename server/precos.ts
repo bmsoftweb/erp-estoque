@@ -14,7 +14,7 @@ const SEM_TABELAS = 'As tabelas de listas de preço ainda não foram criadas no 
  */
 const FONTES: Record<string, { de: string; valor: string; rotulo: string; preco?: string; busca: string; filtro?: string; ordem: string; porGrupo?: true | string }> = {
   tipo_cliente: { de: 'cad_pessoas_tipos', valor: 'id', rotulo: 'nome', busca: 'nome', filtro: 'ativo = 1', ordem: 'nome' },
-  regiao: { de: 'cad_regioes', valor: 'id', rotulo: 'nome', busca: 'nome', filtro: 'ativo = 1', ordem: 'nome' },
+  regiao: { de: 'cad_regioes', valor: 'id', rotulo: 'nome', busca: 'nome', filtro: 'ativo = 1', ordem: 'nome', porGrupo: true },
   cidade: { de: 'cad_cidades', valor: 'id', rotulo: "CONCAT(nome, ' - ', uf)", busca: 'nome', ordem: 'nome' },
   // Cadastro do erp-vendas, um por empresa; a lista de preço é do grupo, então valem os vendedores de todas as empresas dele
   vendedor: {
@@ -108,7 +108,7 @@ export function createPrecosRouter() {
       const like = (v: string) => v.replace(/[\\%_]/g, (c) => '\\' + c);
       const palavras = texto.split(/\s+/).filter(Boolean).slice(0, 5);
   
-      // Categorias, marcas, produtos e variantes (pelo produto pai) são do grupo, vendedores das empresas do grupo; tipos, regiões, cidades e pessoas são compartilhados
+      // Categorias, marcas, produtos, variantes (pelo produto pai) e regiões são do grupo, vendedores das empresas do grupo; tipos, cidades e pessoas são compartilhados
       const onde: string[] = f.porGrupo ? [f.porGrupo === true ? 'grupo_id = ?' : f.porGrupo.replace('{db}', String(dbName))] : [];
       let params: any[] = f.porGrupo ? [grupoDa(session)] : [];
       if (q.get('ids') !== null) {
