@@ -38,6 +38,9 @@ export function createAuthRouter() {
     const volta = voltaPermitida(q.get('volta'));
     // Tema de quem abriu (Master ou outro módulo, light/dark): a tela aplica e guarda (context/ThemeContext.tsx)
     const tema = q.get('tema') === 'light' || q.get('tema') === 'dark' ? `&tema=${q.get('tema')}` : '';
+    // ir=/<tela>: abre direto numa tela do menu (card do organograma do Master; 'produtos' é o do erp-vendas)
+    const irPedido = q.get('ir') === 'produtos' ? '/produtos' : (q.get('ir') ?? '');
+    const ir = /^\/[a-z0-9-]{1,40}$/.test(irPedido) ? irPedido : '/';
     try {
       // Link de outro módulo (erp-vendas › Produtos): token assinado, abre direto na tela pedida
       const sso = q.get('sso');
@@ -45,7 +48,7 @@ export function createAuthRouter() {
         const { u, f } = await entrarPorToken(sso);
         await soComModulo(Number(u.id), [f]);
         await abrirSessao(req, res, u, f);
-        return redirecionar(res, `${q.get('ir') === 'produtos' ? '/produtos' : '/'}?master=1${tema}`);
+        return redirecionar(res, `${ir}?master=1${tema}`);
       }
       const credencial = Buffer.from(q.get('user') || '', 'base64').toString('utf8');
       const i = credencial.indexOf(':');
@@ -56,7 +59,7 @@ export function createAuthRouter() {
       const f = filiais.find((x) => q.get('e') !== null && Number(x.id) === pedida) ?? filiais[0];
       await abrirSessao(req, res, u, f);
       // master=1: ao Sair, fecha a aba do Master (lib/origemMaster.ts)
-      return redirecionar(res, `/?master=1${tema}`);
+      return redirecionar(res, `${ir}?master=1${tema}`);
     } catch (err: any) {
       const mensagem = err instanceof ErroAcesso ? err.message : 'Erro ao entrar no Estoque. Tente novamente.';
       if (!(err instanceof ErroAcesso)) console.error('Entrada pelo Master:', err);

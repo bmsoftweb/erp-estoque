@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.23 — 2026-12-10
+
+- Entrada automática (`/api/entrar`): aceita `ir=/<tela>` e abre o módulo direto nela (cards de tela do organograma do Master); o antigo `ir=produtos` continua valendo.
+
 ## 0.1.22 — 2026-12-10
 
 - Modo claro/escuro: aberto por outro módulo (erp-vendas, erp-producao › Produtos), o Estoque abre no mesmo modo de quem abriu, como já acontecia ao abrir pelo Master.
