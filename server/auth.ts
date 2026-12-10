@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { abrirSessao, entrarPorToken, ErroAcesso, grupoRestaurante, grupoUsaPaf, pafUf } from './acessoErp.js';
-import { autenticarNoModulo as autenticar, soComModulo } from './moduloLiberado.js';
+import { autenticarNoModulo as autenticar, opcoesDoPerfil, soComModulo } from './moduloLiberado.js';
 import { getIronSession } from 'iron-session';
 import { bancoDeQuemEntra } from './banco.js';
 import { masterPool } from './db.js';
@@ -112,7 +112,7 @@ export function createAuthRouter() {
       // grupoPaf: o cadastro do grupo segue as exigências do PAF se qualquer filial usar
       // grupoRestaurante: alguma filial com mesas/comandas (o produto ganha a marca "Vai para a cozinha")
       const grupo = Number(session.grupoId ?? 1);
-      return res.json({ ...session, pafUf: await pafUf(Number(session.empresaId)), grupoPaf: await grupoUsaPaf(grupo), grupoRestaurante: await grupoRestaurante(grupo) });
+      return res.json({ ...session, pafUf: await pafUf(Number(session.empresaId)), grupoPaf: await grupoUsaPaf(grupo), grupoRestaurante: await grupoRestaurante(grupo), opcoes: await opcoesDoPerfil(Number(session.userId)) });
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }

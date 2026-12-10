@@ -37,11 +37,16 @@ const GRUPOS: { titulo: string; itens: Item[] }[] = [
   },
 ];
 
+/** Opções do menu (href) do catálogo do Master (TELAS_MODULOS.EST); a ordem é a do menu */
+export const OPCOES_MENU = GRUPOS.flatMap((g) => g.itens.map((i) => i.href));
+
 interface SidebarProps {
   userName: string;
+  /** Opções liberadas pelo perfil (sys_perfis.acessos); null = todas */
+  opcoes?: string[] | null;
 }
 
-export default function Sidebar({ userName }: SidebarProps) {
+export default function Sidebar({ userName, opcoes }: SidebarProps) {
   const [mobileAberto, setMobileAberto] = useState(false);
   // Desktop: recolhido (só os ícones), lembrado neste navegador
   const [recolhido, setRecolhido] = useState(() => {
@@ -102,7 +107,9 @@ export default function Sidebar({ userName }: SidebarProps) {
 
       {/* Navegação */}
       <div className="flex-1 overflow-y-auto py-4">
-        {GRUPOS.map((g, i) => (
+        {GRUPOS.map((g) => ({ ...g, itens: opcoes ? g.itens.filter((x) => opcoes.includes(x.href)) : g.itens }))
+          .filter((g) => g.itens.length)
+          .map((g, i) => (
           <div key={g.titulo} className={i ? 'pt-3' : ''}>
             {rec ? (
               i ? <div className="mx-4 mb-2 border-t border-stone-200 dark:border-stone-800" /> : null
