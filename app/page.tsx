@@ -106,15 +106,38 @@ export default function LoginPage() {
       {/* Painel esquerdo: identidade visual (oculto em telas pequenas) */}
       <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden flex-col p-12 bg-white dark:bg-stone-950 isolate">
         <div className="absolute inset-0 -z-10 pointer-events-none overflow-hidden">
+          {/* Caixas empilhadas no palete: o estoque */}
           <svg
-            viewBox="0 0 380 470"
+            viewBox="0 0 400 400"
             aria-hidden="true"
             className="absolute top-1/2 right-[6%] -translate-y-1/2 w-[min(440px,70%)] text-indigo-200 dark:text-indigo-400/25"
           >
-            <g fill="currentColor">
-              {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-                <rect key={i} x={30 + (i % 2) * 16} y={60 + i * 40} width={304} height={26} rx={4} opacity={0.35 + i * 0.07} />
+            <defs>
+              {/* Etiqueta de cada caixa vazada no papelão */}
+              <mask id="etiquetas">
+                <rect width="400" height="400" fill="white" />
+                {[[58, 264], [216, 264], [137, 134]].map(([x, y]) => (
+                  <g key={`${x}-${y}`} fill="black">
+                    <rect x={x} y={y} width={44} height={8} rx={4} />
+                    <rect x={x} y={y + 16} width={30} height={8} rx={4} />
+                  </g>
+                ))}
+              </mask>
+            </defs>
+            <g fill="currentColor" mask="url(#etiquetas)">
+              {[[48, 200, 0.5], [206, 200, 0.6], [127, 70, 0.75]].map(([x, y, o]) => (
+                <g key={`${x}-${y}`} opacity={o}>
+                  <rect x={x} y={y} width={146} height={122} rx={10} />
+                  {/* Aba e fita da caixa */}
+                  <rect x={x} y={y} width={146} height={24} rx={10} opacity={0.6} />
+                  <rect x={x + 60} y={y} width={26} height={122} opacity={0.5} />
+                </g>
               ))}
+            </g>
+            <g fill="currentColor" opacity={0.9}>
+              <rect x="36" y="330" width="328" height="16" rx="4" />
+              {[48, 182, 316].map((x) => <rect key={x} x={x} y={346} width={36} height={22} rx={3} />)}
+              <rect x="36" y="368" width="328" height="10" rx="3" opacity={0.7} />
             </g>
           </svg>
           <div className="absolute top-[15%] left-[10%] w-[280px] h-[280px] rounded-[40%] rotate-12 blur-3xl bg-indigo-100/70 dark:bg-indigo-500/10" />
