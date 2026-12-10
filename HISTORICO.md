@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.22 — 2026-12-10
+
+- Modo claro/escuro: aberto por outro módulo (erp-vendas, erp-producao › Produtos), o Estoque abre no mesmo modo de quem abriu, como já acontecia ao abrir pelo Master.
+
 ## 0.1.21 — 2026-12-10
 
 - Login: o desenho de fundo passa a ser caixas etiquetadas empilhadas num palete, no lugar das barras empilhadas.

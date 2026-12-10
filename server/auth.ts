@@ -36,6 +36,8 @@ export function createAuthRouter() {
   router.get('/entrar', bancoDeQuemEntra(masterPool), async (req: Request, res: Response) => {
     const q = new URL(req.originalUrl, 'http://localhost').searchParams;
     const volta = voltaPermitida(q.get('volta'));
+    // Tema de quem abriu (Master ou outro módulo, light/dark): a tela aplica e guarda (context/ThemeContext.tsx)
+    const tema = q.get('tema') === 'light' || q.get('tema') === 'dark' ? `&tema=${q.get('tema')}` : '';
     try {
       // Link de outro módulo (erp-vendas › Produtos): token assinado, abre direto na tela pedida
       const sso = q.get('sso');
@@ -43,7 +45,7 @@ export function createAuthRouter() {
         const { u, f } = await entrarPorToken(sso);
         await soComModulo(Number(u.id), [f]);
         await abrirSessao(req, res, u, f);
-        return redirecionar(res, q.get('ir') === 'produtos' ? '/produtos?master=1' : '/?master=1');
+        return redirecionar(res, `${q.get('ir') === 'produtos' ? '/produtos' : '/'}?master=1${tema}`);
       }
       const credencial = Buffer.from(q.get('user') || '', 'base64').toString('utf8');
       const i = credencial.indexOf(':');
@@ -53,10 +55,8 @@ export function createAuthRouter() {
       const pedida = Number(q.get('e'));
       const f = filiais.find((x) => q.get('e') !== null && Number(x.id) === pedida) ?? filiais[0];
       await abrirSessao(req, res, u, f);
-      // master=1: ao Sair, fecha a aba do Master (lib/origemMaster.ts); tema do Master (light/dark): a tela inicial
-      // aplica e guarda (context/ThemeContext.tsx)
-      const tema = q.get('tema');
-      return redirecionar(res, tema === 'light' || tema === 'dark' ? `/?master=1&tema=${tema}` : '/?master=1');
+      // master=1: ao Sair, fecha a aba do Master (lib/origemMaster.ts)
+      return redirecionar(res, `/?master=1${tema}`);
     } catch (err: any) {
       const mensagem = err instanceof ErroAcesso ? err.message : 'Erro ao entrar no Estoque. Tente novamente.';
       if (!(err instanceof ErroAcesso)) console.error('Entrada pelo Master:', err);
