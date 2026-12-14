@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import Sidebar, { OPCOES_MENU } from '@/components/Sidebar';
 import { TelaHeader } from '@/components/TelaHeader';
 import { RodapeSistema } from '@/components/RodapeSistema';
+import { AssistenteIA } from '@/components/AssistenteIA';
 
 /**
  * Casca das telas logadas, como no Romaneio e no crmWeb: menu, cabeçalho e barra de status ficam aqui, uma vez só,
@@ -47,6 +48,9 @@ export const LayoutApp: React.FC = () => {
   // Opções liberadas pelo perfil (null = todas; undefined = ainda não carregou)
   const [opcoes, setOpcoes] = useState<string[] | null | undefined>();
   const [refresh, setRefresh] = useState<(() => void) | null>(null);
+  const [ia, setIa] = useState(false);
+  // Assistente IA ligado e com chave no grupo (BM-Master, Configurações > Assistente IA)
+  const [iaLigada, setIaLigada] = useState(false);
   const registrar = useCallback((fn: (() => void) | null) => setRefresh(() => fn), []);
 
   useEffect(() => {
@@ -57,6 +61,7 @@ export const LayoutApp: React.FC = () => {
         setNome(u.userName || '');
         setEmpresa(u.empresaNome);
         setOpcoes(u.opcoes ?? null);
+        setIaLigada(!!u.ia);
       })
       .catch(() => setOpcoes(null));
   }, []);
@@ -71,7 +76,7 @@ export const LayoutApp: React.FC = () => {
   return (
     <RefreshCtx.Provider value={{ registrar }}>
       <div className="min-h-screen bg-elegant-bg font-sans text-elegant-text">
-        <Sidebar userName={nome || 'Admin'} opcoes={opcoes} />
+        <Sidebar userName={nome || 'Admin'} opcoes={opcoes} onIA={iaLigada ? () => setIa(true) : undefined} />
         <div className="lg:ml-[var(--larg-menu)] h-screen flex flex-col min-w-0 overflow-hidden">
           {!tela.semCabecalho && <TelaHeader titulo={tela.titulo} subtitulo={tela.subtitulo} empresaNome={empresa} onRefresh={refresh ?? undefined} />}
           <div className="flex-1 min-h-0 flex flex-col">
@@ -84,6 +89,8 @@ export const LayoutApp: React.FC = () => {
           <RodapeSistema />
         </div>
       </div>
+      {/* Fica montado ao trocar de tela: a conversa continua (o assistente abre outras opções do menu) */}
+      {ia && <AssistenteIA onFechar={() => setIa(false)} />}
     </RefreshCtx.Provider>
   );
 };

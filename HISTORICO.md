@@ -2,6 +2,14 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.26 — 2026-12-13
+
+- Assistente IA (protótipo): botão no pé do menu abre um painel onde o usuário escreve o que quer fazer e a IA faz na tela, mostrando o cursor.
+- Usa só a chave do grupo configurada no BM-Master (Grupos > Configurações > Assistente IA); sem chave ou desligado, o botão some e a rota recusa.
+- Cadastrar, editar e salvar a IA faz sozinha; na exclusão para no diálogo de confirmação do sistema e quem confirma é o usuário.
+- Painel minimiza enquanto a IA trabalha.
+- Banco padrão do ERP passa a ser o bmerp_000001 (banco.ts e db.ts).
+
 ## 0.1.25 — 2026-12-10
 
 - Login: "Manter Conectado" (sessão de 30 dias, até Sair), o último usuário já preenchido e a senha lembrada cifrada pelo servidor (o campo mostra só pontinhos; senha trocada pede de novo). Campos que o navegador reconhece para salvar a senha.

@@ -4,6 +4,7 @@ import { autenticarNoModulo as autenticar, opcoesDoPerfil, soComModulo } from '.
 import { getIronSession } from 'iron-session';
 import { bancoDeQuemEntra } from './banco.js';
 import { masterPool } from './db.js';
+import { configIa } from './ia.js';
 import { sessionOptions, SessionData, abrirLembrete, cifrarLembrete } from './session.js';
 import { lerConfigGrid, salvarConfigGrid, lerConfigListas, salvarConfigListas } from './config-grid.js';
 
@@ -115,7 +116,7 @@ export function createAuthRouter() {
       // grupoPaf: o cadastro do grupo segue as exigências do PAF se qualquer filial usar
       // grupoRestaurante: alguma filial com mesas/comandas (o produto ganha a marca "Vai para a cozinha")
       const grupo = Number(session.grupoId ?? 1);
-      return res.json({ ...session, pafUf: await pafUf(Number(session.empresaId)), grupoPaf: await grupoUsaPaf(grupo), grupoRestaurante: await grupoRestaurante(grupo), opcoes: await opcoesDoPerfil(Number(session.userId)) });
+      return res.json({ ...session, pafUf: await pafUf(Number(session.empresaId)), grupoPaf: await grupoUsaPaf(grupo), grupoRestaurante: await grupoRestaurante(grupo), opcoes: await opcoesDoPerfil(Number(session.userId)), ia: !!(await configIa(grupo)) });
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }

@@ -4,7 +4,7 @@ import { usePathname, useRouter } from '@/lib/nav';
 import Link from '@/lib/link';
 import {
   LayoutDashboard, Package, ArrowLeftRight, BadgeDollarSign, Tags, SlidersHorizontal, MapPin, Ruler, BadgeCheck, Receipt,
-  LogOut, Menu, X, User, Sun, Moon, ChevronLeft, ChevronRight, type LucideIcon,
+  LogOut, Menu, X, User, Sun, Moon, ChevronLeft, ChevronRight, Sparkles, type LucideIcon,
 } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 import { fecharNoMaster } from '@/lib/origemMaster';
@@ -44,9 +44,11 @@ interface SidebarProps {
   userName: string;
   /** Opções liberadas pelo perfil (sys_perfis.acessos); null = todas */
   opcoes?: string[] | null;
+  /** Abre o Assistente IA (botão no alto do menu) */
+  onIA?: () => void;
 }
 
-export default function Sidebar({ userName, opcoes }: SidebarProps) {
+export default function Sidebar({ userName, opcoes, onIA }: SidebarProps) {
   const [mobileAberto, setMobileAberto] = useState(false);
   // Desktop: recolhido (só os ícones), lembrado neste navegador
   const [recolhido, setRecolhido] = useState(() => {
@@ -144,6 +146,23 @@ export default function Sidebar({ userName, opcoes }: SidebarProps) {
           </div>
         ))}
       </div>
+
+      {/* Assistente IA: no pé, acima do usuário */}
+      {onIA && (
+        <button
+          type="button"
+          onClick={() => {
+            setMobileAberto(false);
+            onIA();
+          }}
+          title={rec ? 'Assistente IA' : undefined}
+          data-dica-desc="Escreva o que quer fazer e o assistente faz na tela"
+          className={`w-full shrink-0 border-t border-t-stone-200 dark:border-t-stone-800/80 flex items-center ${rec ? 'justify-center' : 'pl-4'} gap-3 py-[11px] text-xs font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/40 border-l-2 border-transparent cursor-pointer`}
+        >
+          <Sparkles className="w-4 h-4 shrink-0" />
+          {!rec && 'Assistente IA'}
+        </button>
+      )}
 
       {/* Usuário, tema e sair */}
       <div className={`p-3 border-t border-stone-200 dark:border-stone-800/80 flex ${rec ? 'flex-col' : ''} items-center justify-between gap-2 bg-stone-50 dark:bg-stone-950/60`}>

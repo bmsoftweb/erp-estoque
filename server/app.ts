@@ -17,6 +17,7 @@ import { createStatsRouter } from './stats.js';
 import { createTabelasFiscaisRouter } from './tabelasFiscais.js';
 import { createUnidadesRouter } from './unidades.js';
 import { createUsuariosRouter } from './usuarios.js';
+import { createIaRouter } from './ia.js';
 
 /**
  * App Express só com a API (/api/*). Usado pelo servidor local (server.ts), que põe o front-end por cima,
@@ -44,6 +45,7 @@ export function createApp() {
   app.use('/api', createTabelasFiscaisRouter());
   app.use('/api', createUnidadesRouter());
   app.use('/api', createUsuariosRouter());
+  app.use('/api', createIaRouter());
 
   // API desconhecida: 404 em JSON em vez de cair no index.html
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Rota não encontrada' }));
