@@ -48,7 +48,8 @@ export const LayoutApp: React.FC = () => {
   // Opções liberadas pelo perfil (null = todas; undefined = ainda não carregou)
   const [opcoes, setOpcoes] = useState<string[] | null | undefined>();
   const [refresh, setRefresh] = useState<(() => void) | null>(null);
-  const [ia, setIa] = useState(false);
+  // Assistente IA: 0 = fechado; cada clique no botão soma 1 (o painel volta a mostrar e foca o campo da mensagem)
+  const [ia, setIa] = useState(0);
   // Assistente IA ligado e com chave no grupo (BM-Master, Configurações > Assistente IA)
   const [iaLigada, setIaLigada] = useState(false);
   const registrar = useCallback((fn: (() => void) | null) => setRefresh(() => fn), []);
@@ -76,7 +77,7 @@ export const LayoutApp: React.FC = () => {
   return (
     <RefreshCtx.Provider value={{ registrar }}>
       <div className="min-h-screen bg-elegant-bg font-sans text-elegant-text">
-        <Sidebar userName={nome || 'Admin'} opcoes={opcoes} onIA={iaLigada ? () => setIa(true) : undefined} />
+        <Sidebar userName={nome || 'Admin'} opcoes={opcoes} onIA={iaLigada ? () => setIa((n) => n + 1) : undefined} />
         <div className="lg:ml-[var(--larg-menu)] h-screen flex flex-col min-w-0 overflow-hidden">
           {!tela.semCabecalho && <TelaHeader titulo={tela.titulo} subtitulo={tela.subtitulo} empresaNome={empresa} onRefresh={refresh ?? undefined} />}
           <div className="flex-1 min-h-0 flex flex-col">
@@ -90,7 +91,7 @@ export const LayoutApp: React.FC = () => {
         </div>
       </div>
       {/* Fica montado ao trocar de tela: a conversa continua (o assistente abre outras opções do menu) */}
-      {ia && <AssistenteIA onFechar={() => setIa(false)} />}
+      {ia > 0 && <AssistenteIA abertura={ia} onFechar={() => setIa(0)} />}
     </RefreshCtx.Provider>
   );
 };

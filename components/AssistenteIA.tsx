@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type Anthropic from '@anthropic-ai/sdk';
-import { Eraser, Loader2, Maximize2, Minus, Send, Sparkles, Square, X } from 'lucide-react';
+import { Download, Eraser, History, Loader2, Maximize2, Minimize2, Minus, Trash2, Send, Sparkles, Square, X } from 'lucide-react';
 import { INPUT_CLASS } from './FormCrm';
 import { AvisoErro } from './AvisoErro';
+import { ConfirmDialog } from './ConfirmDialog';
 
 /**
  * Assistente IA (protótipo): o usuário escreve o que quer e o Claude faz na tela, com um cursor mostrando cada passo.
@@ -13,7 +14,98 @@ import { AvisoErro } from './AvisoErro';
 
 type Msg = Anthropic.Beta.BetaMessageParam;
 type Bloco = Anthropic.Beta.BetaContentBlock;
-type Registro = { tipo: 'usuario' | 'ia' | 'acao' | 'erro'; texto: string };
+type Registro =
+  | { tipo: 'usuario' | 'ia' | 'acao' | 'erro'; texto: string }
+  | { tipo: 'tabela'; texto: string; linhas: Record<string, unknown>[]; cortado: boolean };
+
+// ---------- Tabela do resultado (mostrar_tabela) ----------
+const NUMERO = /^-?\d+(\.\d+)?$/;
+const DATA = /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?$/;
+// Data que a própria consulta já formatou (DATE_FORMAT): só centraliza
+const DATA_BR = /^\d{2}\/\d{2}\/\d{4}( \d{2}:\d{2}(:\d{2})?)?$/;
+const tipoValor = (v: unknown) =>
+  typeof v === 'number' || (typeof v === 'string' && NUMERO.test(v)) ? 'num' : typeof v === 'string' && (DATA.test(v) || DATA_BR.test(v)) ? 'data' : 'texto';
+/** Valor no padrão brasileiro: decimais com vírgula (mínimo 2 casas), datas dd/mm/aaaa (com hora se tiver) */
+function formatar(v: unknown): string {
+  if (v === null || v === undefined) return '';
+  const t = tipoValor(v);
+  if (t === 'num') {
+    const s = String(v);
+    return s.includes('.') ? Number(s).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : s;
+  }
+  if (t === 'data' && DATA_BR.test(String(v))) return String(v);
+  if (t === 'data') {
+    const d = new Date(String(v).length === 10 ? `${v}T00:00:00` : String(v));
+    const hora = d.getHours() || d.getMinutes();
+    return hora ? d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : d.toLocaleDateString('pt-BR');
+  }
+  return typeof v === 'object' ? JSON.stringify(v) : String(v);
+}
+/** CSV para o Excel: separador ";", UTF-8 com BOM */
+function baixarCsv(titulo: string, linhas: Record<string, unknown>[]) {
+  const cols = Object.keys(linhas[0] || {});
+  const cel = (s: string) => (/[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  const csv = [cols.map(cel).join(';'), ...linhas.map((l) => cols.map((c) => cel(formatar(l[c]))).join(';'))].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `${titulo.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'tabela'}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function TabelaIA({ titulo, linhas, cortado, grande }: { titulo: string; linhas: Record<string, unknown>[]; cortado: boolean; grande: boolean }) {
+  const cols = Object.keys(linhas[0] || {});
+  const tipos = cols.map((c) => tipoValor(linhas.find((l) => l[c] !== null && l[c] !== undefined)?.[c]));
+  const alinhar = (i: number) => (tipos[i] === 'num' ? 'text-right' : tipos[i] === 'data' ? 'text-center' : 'text-left');
+  return (
+    <div className="self-stretch flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-200 truncate">{titulo}</span>
+        {linhas.length > 0 && (
+          <button
+            type="button"
+            onClick={() => baixarCsv(titulo, linhas)}
+            title="Baixar"
+            data-dica-desc="Planilha CSV (abre no Excel)"
+            className="shrink-0 flex items-center gap-1 h-6 px-2 rounded-md text-[10px] font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" /> Baixar
+          </button>
+        )}
+      </div>
+      {linhas.length ? (
+        <div className={`${grande ? 'max-h-[60vh]' : 'max-h-64'} overflow-auto rounded-md border border-stone-200 dark:border-stone-700`}>
+          <table className="w-full text-[11px] border-collapse">
+            <thead className="sticky top-0 bg-stone-50 dark:bg-stone-800">
+              <tr>
+                {cols.map((c, i) => (
+                  <th key={c} className={`px-2 py-1 font-semibold uppercase text-[10px] text-stone-500 dark:text-stone-400 border-b border-stone-200 dark:border-stone-700 whitespace-nowrap ${alinhar(i)}`}>
+                    {c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {linhas.map((l, j) => (
+                <tr key={j} className="border-b last:border-b-0 border-stone-100 dark:border-stone-800">
+                  {cols.map((c, i) => (
+                    <td key={c} className={`px-2 py-1 whitespace-nowrap text-stone-700 dark:text-stone-200 ${alinhar(i)}`}>
+                      {formatar(l[c])}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <span className="text-[11px] text-stone-500">Nenhuma linha.</span>
+      )}
+      <span className="text-[10px] text-stone-400">
+        {linhas.length} linha(s){cortado ? ' (só as 200 primeiras)' : ''}
+      </span>
+    </div>
+  );
+}
 
 /**
  * Cadastrar, editar, salvar e os "OK/Sim" de gravação o assistente clica sozinho. Na exclusão ele clica na lixeira,
@@ -51,12 +143,14 @@ function rotulo(el: Element): string {
   return dica(el) || el.getAttribute('placeholder') || '';
 }
 
-export const AssistenteIA: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
+export const AssistenteIA: React.FC<{ abertura: number; onFechar: () => void }> = ({ abertura, onFechar }) => {
   const [registros, setRegistros] = useState<Registro[]>([]);
   const [pedido, setPedido] = useState('');
   const [rodando, setRodando] = useState(false);
   // Minimizado enquanto trabalha (a tela fica livre para ver o que ele faz); volta aberto ao terminar
   const [minimizado, setMinimizado] = useState(false);
+  // Maximizado: ocupa a área ao lado do menu (tabelas largas, conversas longas)
+  const [grande, setGrande] = useState(false);
   const [erro, setErro] = useState('');
   const conversa = useRef<Msg[]>([]);
   const refs = useRef(new Map<string, Element>());
@@ -64,11 +158,88 @@ export const AssistenteIA: React.FC<{ onFechar: () => void }> = ({ onFechar }) =
   const fim = useRef<HTMLDivElement>(null);
   const cursor = useRef<HTMLDivElement>(null);
   const realce = useRef<HTMLDivElement>(null);
+  const campo = useRef<HTMLTextAreaElement>(null);
+  // Histórico (tabela ia_conversas): a conversa é gravada ao fim de cada pedido
+  const conversaId = useRef<number | null>(null);
+  // Contêiner da busca na web (a API devolve o id; vale para a conversa inteira)
+  const container = useRef<string | null>(null);
+  const gravarAoTerminar = useRef(false);
+  const [historico, setHistorico] = useState<{ id: number; titulo: string; atualizado_em: string }[] | null>(null);
+  const [semHistorico, setSemHistorico] = useState(false);
+  const [apagar, setApagar] = useState<{ id: number; titulo: string } | null>(null);
 
   useEffect(() => {
     fim.current?.scrollIntoView({ block: 'end' });
   }, [registros]);
+  // Clique no botão do menu com o painel minimizado: mostra de novo
+  useEffect(() => setMinimizado(false), [abertura]);
+  // Painel à vista e parado: o foco vai para o campo da mensagem (ao abrir, ao reabrir e quando a IA termina)
+  useEffect(() => {
+    if (!minimizado && !rodando) campo.current?.focus();
+  }, [minimizado, rodando, abertura]);
   const anotar = (r: Registro) => setRegistros((l) => [...l, r]);
+
+  // ---------- Histórico ----------
+  // Grava quando o pedido termina: aqui os registros já estão atualizados
+  useEffect(() => {
+    if (rodando || !gravarAoTerminar.current || !registros.length) return;
+    gravarAoTerminar.current = false;
+    const titulo = registros.find((r) => r.tipo === 'usuario')?.texto || 'Conversa';
+    fetch('/api/ia/conversas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: conversaId.current, titulo, registros, mensagens: conversa.current }),
+    })
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        if (d.semTabela) return setSemHistorico(true);
+        if (!r.ok) throw new Error(d.error || `Erro ${r.status}`);
+        conversaId.current = d.id;
+      })
+      .catch((e) => setErro(`A conversa não foi gravada no histórico: ${e instanceof Error ? e.message : e}`));
+  }, [rodando, registros]);
+
+  async function abrirHistorico() {
+    if (historico) return setHistorico(null);
+    try {
+      const r = await fetch('/api/ia/conversas');
+      const d = await r.json().catch(() => ({}));
+      if (d.semTabela) return setSemHistorico(true);
+      if (!r.ok) throw new Error(d.error || `Erro ${r.status}`);
+      setHistorico(d.conversas || []);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function carregarConversa(id: number) {
+    try {
+      const r = await fetch(`/api/ia/conversas/${id}`);
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `Erro ${r.status}`);
+      conversa.current = d.mensagens || [];
+      container.current = null;
+      conversaId.current = d.id;
+      setRegistros(d.registros || []);
+      setHistorico(null);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function confirmarApagar() {
+    const alvo = apagar;
+    setApagar(null);
+    if (!alvo) return;
+    try {
+      const r = await fetch(`/api/ia/conversas/${alvo.id}`, { method: 'DELETE' });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Erro ${r.status}`);
+      setHistorico((h) => h?.filter((c) => c.id !== alvo.id) ?? null);
+      if (conversaId.current === alvo.id) novaConversa();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    }
+  }
 
   // ---------- Ferramentas (rodam nesta aba) ----------
 
@@ -148,6 +319,29 @@ export const AssistenteIA: React.FC<{ onFechar: () => void }> = ({ onFechar }) =
 
   async function executar(nome: string, entrada: Record<string, unknown>): Promise<string> {
     if (nome === 'ler_tela') return lerTela();
+    if (nome === 'mostrar_tabela') {
+      const r = await fetch('/api/ia/sql', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'tabela', sql: entrada.sql }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `Erro ${r.status} na consulta.`);
+      if (!Array.isArray(d.linhas)) return String(d.resultado ?? 'ERRO: resposta sem linhas.');
+      const titulo = String(entrada.titulo || 'Resultado');
+      anotar({ tipo: 'tabela', texto: titulo, linhas: d.linhas, cortado: !!d.cortado });
+      return `Tabela "${titulo}" mostrada ao usuário: ${d.linhas.length} linha(s)${d.cortado ? ' (cortada em 200)' : ''}. Primeiras: ${JSON.stringify(d.linhas.slice(0, 5))}`;
+    }
+    if (nome === 'esquema_banco' || nome === 'consultar_sql') {
+      const r = await fetch('/api/ia/sql', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: nome === 'esquema_banco' ? 'esquema' : 'consulta', sql: entrada.sql }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `Erro ${r.status} na consulta.`);
+      return String(d.resultado ?? '');
+    }
 
     if (nome === 'ir_para') {
       const tela = String(entrada.tela ?? '');
@@ -213,16 +407,38 @@ export const AssistenteIA: React.FC<{ onFechar: () => void }> = ({ onFechar }) =
     anotar({ tipo: 'usuario', texto: t });
     conversa.current.push({ role: 'user', content: t });
     parar.current = false;
+    gravarAoTerminar.current = true;
+    setHistorico(null);
     setRodando(true);
     setMinimizado(true);
     try {
       for (let passo = 0; passo < MAX_PASSOS; passo++) {
-        const r = await fetch('/api/ia', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: conversa.current }) });
+        const r = await fetch('/api/ia', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: conversa.current, container: container.current }) });
         const dados = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(dados.error || 'Falha no assistente IA.');
         const conteudo: Bloco[] = dados.content ?? [];
         conversa.current.push({ role: 'assistant', content: conteudo } as Msg); // volta igual, com os blocos de raciocínio
-        for (const b of conteudo) if (b.type === 'text' && b.text.trim()) anotar({ tipo: 'ia', texto: b.text.trim() });
+        if (dados.container) container.current = dados.container;
+        // Texto com citação vem em vários blocos seguidos: junta num balão só
+        let texto = '';
+        const soltarTexto = () => {
+          if (texto.trim()) anotar({ tipo: 'ia', texto: texto.trim() });
+          texto = '';
+        };
+        for (const b of conteudo) {
+          if (b.type === 'text') {
+            texto += b.text;
+            continue;
+          }
+          soltarTexto();
+          // Busca e leitura de página rodam na Anthropic: aqui só aparecem no registro
+          if (b.type === 'server_tool_use') {
+            const i = (b.input ?? {}) as Record<string, unknown>;
+            if (b.name === 'web_search') anotar({ tipo: 'acao', texto: `Buscando na internet: ${String(i.query ?? '').slice(0, 80)}` });
+            else if (b.name === 'web_fetch') anotar({ tipo: 'acao', texto: `Lendo a página ${String(i.url ?? '').slice(0, 80)}` });
+          }
+        }
+        soltarTexto();
 
         if (dados.stop_reason === 'pause_turn') continue;
         if (dados.stop_reason === 'refusal') {
@@ -268,21 +484,28 @@ export const AssistenteIA: React.FC<{ onFechar: () => void }> = ({ onFechar }) =
     const el = refs.current.get(String(e.ref));
     const alvo = el ? (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' ? rotulo(el) : texto(el) || dica(el)) : '';
     if (nome === 'ir_para') return `Abrindo ${e.tela}`;
+    if (nome === 'esquema_banco') return 'Lendo a estrutura do banco';
+    if (nome === 'consultar_sql') return 'Consultando o banco';
+    if (nome === 'mostrar_tabela') return `Montando a tabela: ${e.titulo}`;
     if (nome === 'clicar') return `Clicando em "${alvo.slice(0, 60)}"`;
     if (nome === 'preencher') return `${alvo || 'Campo'}: ${String(e.valor).slice(0, 80)}`;
     return nome;
   };
 
-  const novaConversa = () => {
+  function novaConversa() {
     conversa.current = [];
+    conversaId.current = null;
+    container.current = null;
     setRegistros([]);
-  };
+    setHistorico(null);
+  }
 
   const COR: Record<Registro['tipo'], string> = {
     usuario: 'self-end bg-blue-600 text-white',
     ia: 'self-start bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-100',
     acao: 'self-start text-[11px] text-stone-500 dark:text-stone-400 px-0 py-0',
     erro: 'self-start bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300',
+    tabela: '',
   };
 
   return (
@@ -310,7 +533,7 @@ export const AssistenteIA: React.FC<{ onFechar: () => void }> = ({ onFechar }) =
         data-ia-ignorar
         style={minimizado ? { display: "none" } : undefined}
         // Abaixo dos diálogos (z-50/60): a confirmação do assistente e as janelas da tela ficam por cima
-        className="fixed z-[45] bottom-10 left-[calc(var(--larg-menu,0px)+1rem)] w-[min(24rem,calc(100vw-2rem))] h-[min(30rem,calc(100vh-6rem))] flex flex-col rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shadow-2xl"
+        className={`fixed z-[45] left-[calc(var(--larg-menu,0px)+1rem)] ${grande ? 'top-4 bottom-10 right-4' : 'bottom-10 w-[min(24rem,calc(100vw-2rem))] h-[min(30rem,calc(100vh-6rem))]'} flex flex-col rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shadow-2xl`}
       >
         <div className="h-11 shrink-0 px-3 flex items-center justify-between border-b border-stone-200 dark:border-stone-800">
           <div className="flex items-center gap-2 text-sm font-semibold text-stone-800 dark:text-stone-100">
@@ -318,8 +541,22 @@ export const AssistenteIA: React.FC<{ onFechar: () => void }> = ({ onFechar }) =
             <span className="text-[10px] font-medium text-stone-400">protótipo</span>
           </div>
           <div className="flex items-center gap-1">
+            {!semHistorico && (
+              <button
+                type="button"
+                onClick={abrirHistorico}
+                disabled={rodando}
+                title={historico ? 'Voltar à conversa' : 'Histórico'}
+                className={`p-1.5 rounded-lg hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 disabled:opacity-40 cursor-pointer ${historico ? 'text-blue-600' : 'text-stone-400'}`}
+              >
+                <History className="w-4 h-4" />
+              </button>
+            )}
             <button type="button" onClick={novaConversa} disabled={rodando} title="Nova conversa" className="p-1.5 rounded-lg text-stone-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 disabled:opacity-40 cursor-pointer">
               <Eraser className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={() => setGrande((g) => !g)} title={grande ? 'Restaurar' : 'Maximizar'} className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer">
+              {grande ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
             <button type="button" onClick={() => setMinimizado(true)} title="Minimizar" className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer">
               <Minus className="w-4 h-4" />
@@ -329,18 +566,54 @@ export const AssistenteIA: React.FC<{ onFechar: () => void }> = ({ onFechar }) =
             </button>
           </div>
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-2 text-xs">
+        {historico && (
+          <div className="flex-1 min-h-0 overflow-y-auto p-2 flex flex-col text-xs">
+            <div className="px-1 pb-2 text-[10px] font-semibold uppercase tracking-wider text-stone-400">Conversas anteriores</div>
+            {!historico.length && <div className="px-1 text-stone-500">Nenhuma conversa gravada.</div>}
+            {historico.map((c) => (
+              <div
+                key={c.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => carregarConversa(c.id)}
+                onKeyDown={(e) => e.key === 'Enter' && carregarConversa(c.id)}
+                className={`group flex items-center gap-2 px-2 py-2 rounded-lg cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-800 ${conversaId.current === c.id ? 'bg-blue-50 dark:bg-blue-950/40' : ''}`}
+              >
+                <div className="flex-1 min-w-0">
+                  <div className="truncate text-stone-800 dark:text-stone-100">{c.titulo}</div>
+                  <div className="text-[10px] text-stone-400">{new Date(c.atualizado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setApagar({ id: c.id, titulo: c.titulo });
+                  }}
+                  title="Excluir conversa"
+                  className="p-1 rounded-md text-stone-300 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-2 text-xs" style={historico ? { display: 'none' } : undefined}>
           {!registros.length && (
             <div className="text-stone-500 dark:text-stone-400 leading-relaxed">
               Escreva o que você quer fazer nesta tela. Ex.: <i>"cadastre a marca Tramontina"</i> ou <i>"abra os grupos tributários e mostre quais usam CSOSN 400"</i>.
-              O assistente faz na tela e pede sua confirmação antes de gravar.
+              O assistente faz na tela; numa exclusão, ele para no diálogo de confirmação para você confirmar.
             </div>
           )}
-          {registros.map((r, i) => (
-            <div key={i} className={`max-w-[90%] rounded-xl px-3 py-2 whitespace-pre-wrap ${COR[r.tipo]}`}>
-              {r.tipo === 'acao' ? `→ ${r.texto}` : negrito(r.texto)}
-            </div>
-          ))}
+          {registros.map((r, i) =>
+            r.tipo === 'tabela' ? (
+              <TabelaIA key={i} titulo={r.texto} linhas={r.linhas} cortado={r.cortado} grande={grande} />
+            ) : (
+              <div key={i} className={`max-w-[90%] rounded-xl px-3 py-2 whitespace-pre-wrap ${COR[r.tipo]}`}>
+                {r.tipo === 'acao' ? `→ ${r.texto}` : negrito(r.texto)}
+              </div>
+            ),
+          )}
           {rodando && (
             <div className="self-start flex items-center gap-1.5 text-[11px] text-stone-400">
               <Loader2 className="w-3.5 h-3.5 animate-spin" /> trabalhando…
@@ -358,8 +631,8 @@ export const AssistenteIA: React.FC<{ onFechar: () => void }> = ({ onFechar }) =
                 enviar();
               }
             }}
+            ref={campo}
             rows={2}
-            autoFocus
             placeholder="O que você quer fazer?"
             className={`${INPUT_CLASS} flex-1 resize-none text-xs`}
           />
@@ -383,6 +656,16 @@ export const AssistenteIA: React.FC<{ onFechar: () => void }> = ({ onFechar }) =
       </div>
       <div ref={realce} data-ia-ignorar className="fixed z-[89] pointer-events-none rounded-lg ring-2 ring-violet-500 bg-violet-500/10 opacity-0 transition-opacity duration-300" />
 
+      {apagar && (
+        <ConfirmDialog
+          titulo="Excluir conversa"
+          mensagem={<>Excluir a conversa <b>"{apagar.titulo}"</b> do histórico? Não dá para desfazer.</>}
+          confirmar="Excluir"
+          tom="perigo"
+          onConfirmar={confirmarApagar}
+          onCancelar={() => setApagar(null)}
+        />
+      )}
       {erro && <AvisoErro mensagem={erro} onFechar={() => setErro('')} />}
     </>
   );

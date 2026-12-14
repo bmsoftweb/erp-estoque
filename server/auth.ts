@@ -116,7 +116,9 @@ export function createAuthRouter() {
       // grupoPaf: o cadastro do grupo segue as exigências do PAF se qualquer filial usar
       // grupoRestaurante: alguma filial com mesas/comandas (o produto ganha a marca "Vai para a cozinha")
       const grupo = Number(session.grupoId ?? 1);
-      return res.json({ ...session, pafUf: await pafUf(Number(session.empresaId)), grupoPaf: await grupoUsaPaf(grupo), grupoRestaurante: await grupoRestaurante(grupo), opcoes: await opcoesDoPerfil(Number(session.userId)), ia: !!(await configIa(grupo)) });
+      // Nível relido a cada vez (trocado no Master, vale na hora): super atualiza as tabelas fiscais
+      const [[nv]]: any = await masterPool.query('SELECT nivel FROM sys_usuarios WHERE id = ?', [Number(session.userId)]);
+      return res.json({ ...session, pafUf: await pafUf(Number(session.empresaId)), grupoPaf: await grupoUsaPaf(grupo), grupoRestaurante: await grupoRestaurante(grupo), opcoes: await opcoesDoPerfil(Number(session.userId)), ia: !!(await configIa(grupo)), superUser: nv?.nivel === 'super' });
     } catch (error: any) {
       return res.status(500).json({ error: error.message });
     }

@@ -106,6 +106,14 @@ export default function DadosFiscaisPage() {
   const [atualizando, setAtualizando] = useState<Nome | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  // Atualizar as tabelas oficiais é só do super (o servidor também confere)
+  const [podeAtualizar, setPodeAtualizar] = useState(false);
+  useEffect(() => {
+    fetch('/api/user')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((u) => setPodeAtualizar(!!u?.superUser))
+      .catch(() => {});
+  }, []);
   /** Código (NCM/NBS) da linha clicada no grid de anexos: o detalhe embaixo mostra o IBS/CBS dele */
   const [codigoAnexo, setCodigoAnexo] = useState<string | null>(null);
 
@@ -228,11 +236,11 @@ export default function DadosFiscaisPage() {
           chave={(l: any) => l.id}
           linhas={linhas[ativa] ?? []}
           carregando={carregando && !linhas[ativa]}
-          vazio={sit && !sit.existe ? 'Tabela não criada no banco.' : 'Nenhum registro: clique em Atualizar.'}
+          vazio={sit && !sit.existe ? 'Tabela não criada no banco.' : podeAtualizar ? 'Nenhum registro: clique em Atualizar.' : 'Nenhum registro: peça ao suporte para atualizar a tabela.'}
           colunas={aba.colunas}
           onSelecionar={ativa === 'anexos' ? (l: any) => setCodigoAnexo(l.codigo) : undefined}
           barraExtra={
-            <button
+            podeAtualizar && <button
               type="button"
               onClick={() => atualizar(ativa)}
               disabled={!!atualizando || !sit?.existe}

@@ -2,6 +2,15 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.27 — 2026-12-14
+
+- Assistente IA responde perguntas sobre os dados: consultas só de leitura (server/iaSql.ts), cada tabela já filtrada pelo grupo/filial da sessão e só as das telas que o perfil libera; listas aparecem em tabela no painel, com download em planilha.
+- Busca na internet (ficha técnica, fabricante, NCM provável), quando ligada no grupo pelo BM-Master.
+- Histórico de conversas do assistente por usuário (tabela ia_conversas, script D:/projetos/sqls/2026-12-14_ia_conversas.sql; sem a tabela, funciona sem histórico).
+- Tabelas fiscais oficiais (NCM, CEST, cClassTrib, anexos): só o super atualiza.
+- Dependência nova: node-sql-parser (npm install).
+- Entrada (login e link do Master): o banco do login é procurado sempre a partir do banco padrão. A sessão antiga do navegador ("Manter Conectado" de um banco que não existe mais, como o bmerp_000000) não derruba mais a entrada com "Banco de dados indisponível".
+
 ## 0.1.26 — 2026-12-13
 
 - Assistente IA (protótipo): botão no pé do menu abre um painel onde o usuário escreve o que quer fazer e a IA faz na tela, mostrando o cursor.
