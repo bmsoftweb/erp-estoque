@@ -2,6 +2,11 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.28 — 2026-12-14
+
+- Lista de produtos: marca "CRM" no produto cadastrado pelo CRM (proposta aceita) que ainda falta completar; a dica explica o que falta.
+- Ao salvar o produto, a marca sai (crm_pre_cadastro = 0).
+
 ## 0.1.27 — 2026-12-14
 
 - Assistente IA responde perguntas sobre os dados: consultas só de leitura (server/iaSql.ts), cada tabela já filtrada pelo grupo/filial da sessão e só as das telas que o perfil libera; listas aparecem em tabela no painel, com download em planilha.

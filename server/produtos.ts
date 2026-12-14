@@ -699,6 +699,8 @@ export function createProdutosRouter() {
       // o resto dos dados fiscais (NCM da mercadoria, cTribNac do serviço) se completa em Dados fiscais
       const extra: Record<string, number | string | null> = { ...med };
       if ('cozinha' in req.body && (await colunasExistentes(db, dbName)).has('cozinha')) extra.cozinha = req.body.cozinha ? 1 : 0;
+      // Veio do pré-cadastro do CRM (marca "CRM" na lista): salvo aqui, o cadastro está completo
+      if ((await colunasExistentes(db, dbName)).has('crm_pre_cadastro')) extra.crm_pre_cadastro = 0;
       if ('servico' in req.body) {
         const existentes = await colunasExistentes(db, dbName);
         if (existentes.has('servico')) {

@@ -904,6 +904,15 @@ export default function ProdutosPage() {
       finalContent = (
         <div className="flex items-center gap-2">
           <span>{value || p.nome}</span>
+          {Number((p as any).crm_pre_cadastro) === 2 && (
+            <span
+              title="Cadastrado no CRM (proposta aceita)"
+              data-dica-desc="Falta completar o cadastro: grupo tributário, NCM e o resto dos dados. Ao salvar, a marca sai."
+              className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 uppercase tracking-tight whitespace-nowrap"
+            >
+              CRM
+            </span>
+          )}
           {(p as any).marca_nome && (
             <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-elegant-accent/10 text-elegant-accent border border-elegant-accent/20 uppercase tracking-tight whitespace-nowrap">
               {(p as any).marca_nome}
